@@ -116,7 +116,7 @@ ClipMouse не ходит в сеть — **вообще**. Ни телемет�
   ```
 - **Homebrew Cask**:
   ```sh
-  brew tap zeklop/tap && brew install --cask clipmouse
+  brew tap zeklop/tap https://github.com/zeklop/clipmouse && brew install --cask zeklop/tap/clipmouse
   ```
 - **Сборка из исходников**:
   ```sh
@@ -198,9 +198,9 @@ design/icons/   концепт иконки (SVG — источник истин
 Да — DMG приложен к каждому [GitHub Release](https://github.com/zeklop/clipmouse/releases), а Homebrew ставит через tap:
 
 ```sh
-brew tap zeklop/tap
+brew tap zeklop/tap https://github.com/zeklop/clipmouse
 brew trust zeklop/tap          # свежий Homebrew требует явного доверия тапу
-brew install --cask clipmouse
+brew install --cask zeklop/tap/clipmouse
 ```
 
 Сборка из исходников через `make install` работает всегда.

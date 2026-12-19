@@ -5,7 +5,7 @@
 set -euo pipefail
 
 DMG=".build/ClipMouse-$(grep -A1 CFBundleShortVersionString Resources/Info.plist | tail -1 | sed 's/.*<string>//;s/<.*//').dmg"
-CASK="packaging/Casks/clipmouse.rb"
+CASK="Casks/clipmouse.rb"
 
 if [ ! -f "$DMG" ]; then
   echo "DMG не найден: $DMG. Сначала: make dmg" >&2

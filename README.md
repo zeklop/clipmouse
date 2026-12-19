@@ -116,7 +116,7 @@ Measured on a live process, not promised on someone's word.
   ```
 - **Homebrew Cask**:
   ```sh
-  brew tap zeklop/tap && brew install --cask clipmouse
+  brew tap zeklop/tap https://github.com/zeklop/clipmouse && brew install --cask zeklop/tap/clipmouse
   ```
 - **Build from source**:
   ```sh
@@ -198,9 +198,9 @@ In a local SQLite database in `~/Library/Application Support`: file permissions 
 Yes — a DMG is attached to each [GitHub Release](https://github.com/zeklop/clipmouse/releases), and Homebrew works via a tap:
 
 ```sh
-brew tap zeklop/tap
+brew tap zeklop/tap https://github.com/zeklop/clipmouse
 brew trust zeklop/tap          # newer Homebrew asks for explicit trust
-brew install --cask clipmouse
+brew install --cask zeklop/tap/clipmouse
 ```
 
 Building from source with `make install` always works too.
