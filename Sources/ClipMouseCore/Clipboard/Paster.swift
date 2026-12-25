@@ -13,176 +13,127 @@ enum Paster {
         case posixPath  // текст как путь
     }
 
-    /// Кладёт клип в буфер; при включённом авто-режиме эмулирует ⌘V.
-    /// Возвращает false, если вставка не состоялась (Secure Input, нет прав,
-    /// таймаут активации) — вызывающий показывает подсказку.
+    static func select(_ id: Int64, mode: PasteMode, into target: NSRunningApplication?,
+                       store: ClipStore, monitor: ClipboardMonitor, auto: Bool) {
+        Task {
+            guard let clip = try? await store.clip(id: id) else {
+                Toast.show(String(localized: "paste.unavailable"))
+                return
+            }
+            if await paste(clip, mode: mode, into: target, monitor: monitor, autoAfterSelect: auto) {
+                try? await store.markUsed(id: id)
+                NotificationCenter.default.post(name: .clipsDidChange, object: nil)
+            }
+        }
+    }
+
+    private static var busy = false
+
     @discardableResult
     static func paste(_ clip: Clip, mode: PasteMode,
                       into target: NSRunningApplication?,
                       monitor: ClipboardMonitor,
                       autoAfterSelect: Bool) async -> Bool {
-        Log.app.info("paster: старт auto=\(autoAfterSelect, privacy: .public) secure=\(IsSecureEventInputEnabled()) ax=\(AXIsProcessTrusted())")
-        // Шаг 1. Secure Input или нет Accessibility — только буфер,
-        // буфер не подменять нельзя: кладём и подсказываем (§9 Фаза 3)
-        if IsSecureEventInputEnabled() || !AXIsProcessTrusted() {
-            await monitor.ignoreNextChange()
-            ClipboardIO.write(content(clip, mode: mode))
-            Toast.show(String(localized: "Press ⌘V manually"))
-            Log.app.notice("paster: выход по Secure Input или нет AX")
+        guard !busy, let value = content(clip, mode: mode) else {
+            Toast.show(String(localized: "paste.unavailable"))
             return false
         }
-
-        if !autoAfterSelect {
-            await monitor.ignoreNextChange()
-            ClipboardIO.write(content(clip, mode: mode))
+        busy = true
+        defer { busy = false }
+        let original = NSPasteboard.general.changeCount
+        var send = false
+        if autoAfterSelect, let target, permitted, await activate(target) {
+            send = await waitModifiersReleased()
+        }
+        guard !Task.isCancelled, clip.expiresAt.map({ $0 > Date() }) ?? true,
+              let version = await monitor.write(value, replacing: original) else {
+            Toast.show(String(localized: "paste.failed"))
+            return false
+        }
+        guard autoAfterSelect else { return true }
+        try? await Task.sleep(for: .milliseconds(40))
+        guard NSPasteboard.general.changeCount == version else {
+            Toast.show(String(localized: "paste.failed"))
+            return false
+        }
+        guard send, let target, !target.isTerminated, !Task.isCancelled, permitted, modifiersReleased,
+              NSWorkspace.shared.frontmostApplication?.processIdentifier == target.processIdentifier,
+              let down = CGEvent(keyboardEventSource: nil, virtualKey: 0x09, keyDown: true),
+              let up = CGEvent(keyboardEventSource: nil, virtualKey: 0x09, keyDown: false) else {
+            Toast.show(String(localized: "Press ⌘V manually"))
             return true
         }
-
-        // Шаг 2. Активировать цель и дождаться didActivateApplicationNotification
-        // с совпадающим bundle id, таймаут 300 мс; таймаут → отменить вставку
-        guard let target else {
-            await monitor.ignoreNextChange()
-            ClipboardIO.write(content(clip, mode: mode))
-            Toast.show(String(localized: "Press ⌘V manually"))
-            Log.app.notice("paster: цель вставки неизвестна")
-            return false
-        }
-        let activated = await activate(target)
-        Log.app.info("paster: активация \(target.bundleIdentifier ?? "?", privacy: .public) → \(activated)")
-        guard activated else {
-            await monitor.ignoreNextChange()
-            ClipboardIO.write(content(clip, mode: mode))
-            Toast.show(String(localized: "Press ⌘V manually"))
-            return false
-        }
-
-        // Шаг 3. Дождаться отпускания модификаторов: остаток ⌘⇧ от хоткея
-        // превратил бы ⌘V в Paste and Match Style. Шаг 10 мс, таймаут 500 мс
-        let modifiersOK = await waitModifiersReleased()
-        Log.app.info("paster: модификаторы отпущены = \(modifiersOK)")
-        guard modifiersOK else {
-            // Буфер всё равно наполняем — иначе «Press ⌘V manually»
-            // предложит вставить СТАРЫЙ буфер (ревью публикации)
-            await monitor.ignoreNextChange()
-            ClipboardIO.write(content(clip, mode: mode))
-            Toast.show(String(localized: "Press ⌘V manually"))
-            return false
-        }
-
-        // Шаг 4. Монитор в игнор, клип в буфер, пауза 40 мс
-        await monitor.ignoreNextChange()
-        ClipboardIO.write(content(clip, mode: mode))
-        try? await Task.sleep(for: .milliseconds(40))
-
-        // Шаг 5. Синтетический ⌘V: 0x09, 60 мс между down и up, ⌘ на обоих
-        postCommandV()
-        Log.app.info("paster: ⌘V отправлен")
-
-        // Шаг 6. Снять игнор через 200 мс (lastChangeCount монитор двигает сам)
-        try? await Task.sleep(for: .milliseconds(200))
+        down.flags = .maskCommand
+        up.flags = .maskCommand
+        down.post(tap: .cghidEventTap)
+        try? await Task.sleep(for: .milliseconds(60))
+        up.post(tap: .cghidEventTap)
         return true
     }
 
-    /// Контент по режиму.
-    private static func content(_ clip: Clip, mode: PasteMode) -> Clip {
+    nonisolated static func content(_ clip: Clip, mode: PasteMode) -> Clip? {
+        let text: String
         switch mode {
-        case .rich:
-            return clip
+        case .rich: return clip
         case .plain:
-            let text = clip.text ?? clip.preview
-            return Clip(kind: .string, hash: ClipboardIO.sha256Hex(Data(text.utf8)),
-                        preview: ClipboardIO.normalizedPreview(text), text: text, blob: nil,
-                        sourceBundle: nil, createdAt: Date(), lastUsedAt: Date())
+            guard clip.canSaveSnippet, let plain = clip.text else { return nil }
+            text = plain
         case .posixPath:
-            let path = clip.text ?? clip.preview
-            let url = URL(fileURLWithPath: path)
-            return Clip(kind: .url, hash: ClipboardIO.sha256Hex(Data(url.absoluteString.utf8)),
-                        preview: ClipboardIO.normalizedPreview(url.absoluteString),
-                        text: url.absoluteString, blob: nil,
-                        sourceBundle: nil, createdAt: Date(), lastUsedAt: Date())
+            guard let paths = clip.filePaths, !paths.isEmpty else { return nil }
+            text = paths.joined(separator: "\n")
         }
+        return Clip(kind: .string, hash: ClipboardIO.sha256Hex(Data(text.utf8)),
+                    preview: ClipboardIO.normalizedPreview(text), text: text, blob: nil,
+                    sourceBundle: nil, createdAt: Date(), lastUsedAt: Date(), expiresAt: clip.expiresAt)
     }
 
-    private static func activate(_ target: NSRunningApplication) async -> Bool {
-        guard let wanted = target.bundleIdentifier else { return false }
-        let box = ActivationBox()
-        // Наблюдатель регистрируется ДО activate: иначе уведомление
-        // успевает прийти раньше подписки и шаг всегда падает в таймаут
-        let observer = NotificationCenter.default.addObserver(
-            forName: NSWorkspace.didActivateApplicationNotification,
-            object: nil, queue: .main) { note in
-            guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
-                  let bid = app.bundleIdentifier else { return }
-            MainActor.assumeIsolated { box.arrived(bid) }
-        }
-        defer { NotificationCenter.default.removeObserver(observer) }
+    private static var permitted: Bool {
+        !IsSecureEventInputEnabled() && AXIsProcessTrusted() && CGPreflightPostEventAccess()
+    }
 
-        // macOS 14+: activate() без опций; ignoringOtherApps deprecated и no-op
-        target.activate()
-
-        // Цель могла активироваться мгновенно — проверяем и это
-        if NSWorkspace.shared.frontmostApplication?.bundleIdentifier == wanted {
-            return true
-        }
-        // 500 мс, не 300: Electron-приложения (zcode, Chrome) активируются дольше
-        return await withCheckedContinuation { cont in
-            box.wait(bundle: wanted, timeout: 0.5) { ok in cont.resume(returning: ok) }
-        }
+    private static var modifiersReleased: Bool {
+        CGEventSource.flagsState(.combinedSessionState)
+            .intersection([.maskCommand, .maskAlternate, .maskControl, .maskShift]).isEmpty
     }
 
     private static func waitModifiersReleased() async -> Bool {
-        let deadline = Date().addingTimeInterval(0.5)
-        while Date() < deadline {
-            let flags = CGEventSource.flagsState(.combinedSessionState)
-            let relevant: CGEventFlags = [.maskCommand, .maskAlternate, .maskControl, .maskShift]
-            if flags.intersection(relevant).isEmpty { return true }
+        for _ in 0..<50 {
+            if modifiersReleased { return true }
             try? await Task.sleep(for: .milliseconds(10))
         }
         return false
     }
 
-    private static func postCommandV() {
-        let down = CGEvent(keyboardEventSource: nil, virtualKey: 0x09, keyDown: true)
-        down?.flags = .maskCommand
-        down?.post(tap: .cghidEventTap)
-        Thread.sleep(forTimeInterval: 0.06)
-        let up = CGEvent(keyboardEventSource: nil, virtualKey: 0x09, keyDown: false)
-        up?.flags = .maskCommand
-        up?.post(tap: .cghidEventTap)
+    private static func activate(_ target: NSRunningApplication) async -> Bool {
+        let workspace = NSWorkspace.shared
+        let pid = target.processIdentifier
+        if target.isTerminated { return false }
+        if workspace.frontmostApplication?.processIdentifier == pid { return true }
+        let signal = ActivationSignal()
+        let center = workspace.notificationCenter
+        let observer = center.addObserver(forName: NSWorkspace.didActivateApplicationNotification,
+                                          object: nil, queue: .main) { note in
+            guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                  app.processIdentifier == pid else { return }
+            MainActor.assumeIsolated { signal.finish(true) }
+        }
+        defer { center.removeObserver(observer) }
+        return await withCheckedContinuation { continuation in
+            signal.waiter = continuation
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { signal.finish(false) }
+            target.activate()
+            if workspace.frontmostApplication?.processIdentifier == pid { signal.finish(true) }
+        }
     }
 }
 
-/// Маленькое ожидание активации нужного приложения с таймаутом.
 @MainActor
-private final class ActivationBox {
-    private var wantedBundle: String?
-    private var handler: ((Bool) -> Void)?
-    private var workItem: DispatchWorkItem?
+private final class ActivationSignal {
+    var waiter: CheckedContinuation<Bool, Never>?
 
-    func arrived(_ bundle: String) {
-        guard bundle == wantedBundle else { return }
-        handler?(true)
-        finish()
-    }
-
-    func wait(bundle: String, timeout: TimeInterval, completion: @escaping (Bool) -> Void) {
-        wantedBundle = bundle
-        handler = completion
-        let item = DispatchWorkItem { [weak self] in
-            MainActor.assumeIsolated {
-                self?.handler?(false)
-                self?.finish()
-            }
-        }
-        workItem = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + timeout, execute: item)
-    }
-
-    private func finish() {
-        workItem?.cancel()
-        workItem = nil
-        handler = nil
-        wantedBundle = nil
+    func finish(_ ok: Bool) {
+        waiter?.resume(returning: ok)
+        waiter = nil
     }
 }
 

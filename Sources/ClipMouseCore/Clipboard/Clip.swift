@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 import CryptoKit
 import Foundation
 
@@ -20,9 +21,29 @@ public struct Clip: Identifiable, Sendable, Equatable, Codable {
     /// Временные клипы (секреты §12): момент автоудаления из БД и меню.
     /// nil — обычный клип, живёт по общему ретеншену.
     public var expiresAt: Date? = nil
+
+    var canSaveSnippet: Bool { kind != .filenames && text?.isEmpty == false }
+    var displayTitle: String {
+        expiresAt == nil ? preview : String(localized: "temporary.hidden")
+    }
+
+    var filePaths: [String]? {
+        guard let text else { return nil }
+        switch kind {
+        case .url:
+            guard let url = URL(string: text), url.isFileURL else { return nil }
+            return [url.path]
+        case .filenames:
+            return try? JSONDecoder().decode([String].self, from: Data(text.utf8))
+        case .string: return text.hasPrefix("/") ? [text] : nil
+        default: return nil
+        }
+    }
 }
 
 extension Notification.Name {
+    static let snippetsDidChange = Notification.Name("dev.clipmouse.snippetsDidChange")
+    static let blockedSourcesDidChange = Notification.Name("dev.clipmouse.blockedSourcesDidChange")
     static let clipsDidChange = Notification.Name("dev.clipmouse.clipsDidChange")
 }
 
@@ -140,44 +161,37 @@ enum ClipboardIO {
 
     private static func binaryPreview(kind: Clip.Kind, blob: Data) -> String {
         let size = byteSizeLabel(blob.count)
-        if kind == .tiff, let rep = NSBitmapImageRep(data: blob) {
-	            return String(format: String(localized: "image.preview"),
-	                            rep.pixelsWide, rep.pixelsHigh, size)
+        if kind == .tiff, let source = CGImageSourceCreateWithData(blob as CFData, nil),
+           let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+           let width = props[kCGImagePropertyPixelWidth] as? Int,
+           let height = props[kCGImagePropertyPixelHeight] as? Int {
+            return String(format: String(localized: "image.preview"), width, height, size)
         }
         return "\(kind.rawValue.uppercased()) · \(size)"
     }
 
     // MARK: - Запись
 
-    /// Запись голой строки (сниппеты после разворота плейсхолдеров).
-    /// Зовётся только вместе с monitor.ignoreNextChange().
-    static func writeString(_ s: String, to pb: NSPasteboard = .general) {
-        pb.clearContents()
-        pb.setString(s, forType: .string)
-    }
-
-    /// Выбор пункта меню кладёт клип в буфер (авто-⌘V нет: inputPasteCommand = 0).
-    /// Зовётся только вместе с monitor.ignoreNextChange(), иначе монитор
-    /// поймает собственную запись.
-    static func write(_ clip: Clip, to pb: NSPasteboard = .general) {
-        pb.clearContents()
+    /// Номер собственной записи фиксируется монитором в том же проходе актора.
+    static func write(_ clip: Clip, to pb: NSPasteboard = .general) -> Bool {
         switch clip.kind {
         case .string:
-            pb.setString(clip.text ?? "", forType: .string)
+            guard let text = clip.text else { return false }
+            pb.clearContents()
+            return pb.setString(text, forType: .string)
         case .url:
-            if let text = clip.text, let u = URL(string: text) {
-                pb.writeObjects([u as NSURL])
-            } else if let text = clip.text {
-                pb.setString(text, forType: .string)
-            }
+            guard let text = clip.text, let url = URL(string: text) else { return false }
+            pb.clearContents()
+            return pb.writeObjects([url as NSURL])
         case .filenames:
-            let paths = (clip.text.flatMap { try? JSONDecoder().decode([String].self, from: Data($0.utf8)) }) ?? []
-            let urls = paths.compactMap { URL(fileURLWithPath: $0) as NSURL? }
-            if !urls.isEmpty { pb.writeObjects(urls) }
+            guard let paths = clip.filePaths, !paths.isEmpty else { return false }
+            let urls = paths.map { URL(fileURLWithPath: $0) as NSURL }
+            pb.clearContents()
+            return pb.writeObjects(urls)
         case .rtf, .rtfd, .pdf, .tiff:
-            if let blob = clip.blob {
-                pb.setData(blob, forType: NSPasteboard.PasteboardType(rawValue: kindType(clip.kind)))
-            }
+            guard let blob = clip.blob else { return false }
+            pb.clearContents()
+            return pb.setData(blob, forType: NSPasteboard.PasteboardType(rawValue: kindType(clip.kind)))
         }
     }
 

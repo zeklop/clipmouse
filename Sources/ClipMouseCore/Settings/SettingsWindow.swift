@@ -39,8 +39,7 @@ public final class SettingsWindowController: NSObject {
     private var secretTTLField: NSTextField!
     private var blockedScrollHeight: NSLayoutConstraint!
 
-    /// Числовое поле → сеттер значения (controlTextDidEndEditing)
-    private var fieldSetters: [ObjectIdentifier: (String) -> Void] = [:]
+    private var blockedObserver: NSObjectProtocol?
 
     private static let durations: [(String, Int)] =
         [(String(localized: "30 min"), 1800), (String(localized: "1 hour"), 3600),
@@ -51,6 +50,12 @@ public final class SettingsWindowController: NSObject {
         self.snippetsStore = snippetsStore
         self.prefs = prefs
         super.init()
+        blockedObserver = NotificationCenter.default.addObserver(forName: .blockedSourcesDidChange,
+            object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                if let self, self.window != nil { self.reloadBlocked() }
+            }
+        }
     }
 
     /// Открыть окно на данном табе (по умолчанию General). Таб Snippets
@@ -103,29 +108,13 @@ public final class SettingsWindowController: NSObject {
         about.view = hosted(buildAboutTab())
         tabView.addTabViewItem(about)
 
-        // Футер: версия и автор (мелко) — весь колонтитул ведёт в репозиторий
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
-        let footerTitle = String(format: String(localized: "footer.version"), version)
-        let footer = NSButton(title: footerTitle, target: self,
-                              action: #selector(openRepo))
-        footer.bezelStyle = .inline
-        footer.attributedTitle = NSAttributedString(
-            string: footerTitle,
-            attributes: [.font: NSFont.systemFont(ofSize: 10),
-                         .foregroundColor: NSColor.tertiaryLabelColor])
-        footer.toolTip = "https://github.com/zeklop/clipmouse"
-        footer.translatesAutoresizingMaskIntoConstraints = false
-
         let root = NSView(frame: NSRect(x: 0, y: 0, width: 620, height: 500))
         root.addSubview(tabView)
-        root.addSubview(footer)
         NSLayoutConstraint.activate([
             tabView.topAnchor.constraint(equalTo: root.topAnchor, constant: 8),
             tabView.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 8),
             tabView.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -8),
-            tabView.bottomAnchor.constraint(equalTo: footer.topAnchor),
-            footer.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 20),
-            footer.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -6),
+            tabView.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -8),
         ])
 
         let w = NSWindow(contentViewController: NSViewController())
@@ -217,13 +206,9 @@ public final class SettingsWindowController: NSObject {
         return h
     }
 
-    private func numberField(value: Int, action: Selector,
-                             save: @escaping (Int) -> Void) -> NSTextField {
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 70, height: 22))
-        field.stringValue = String(value)
-        field.target = self
-        field.action = action
-        bindEndEditing(field) { save(Int($0) ?? value) }
+    private func numberField(value: Int) -> NSTextField {
+        let field = NSTextField(string: String(value))
+        field.delegate = self
         field.widthAnchor.constraint(equalToConstant: 70).isActive = true
         return field
     }
@@ -234,14 +219,6 @@ public final class SettingsWindowController: NSObject {
         return b
     }
 
-    /// Числовое поле сохраняется и по Enter, и при уходе фокуса (делегат).
-    private func bindEndEditing(_ field: NSTextField, save: @escaping (String) -> Void) {
-        field.delegate = self
-        fieldSetters[ObjectIdentifier(field)] = save
-    }
-
-    /// Ревизия 19: колонка подписей sized по самой длинной локализованной
-    /// подписи таба, а не хардкодом (переводы разной длины — localization.md).
     private static func captionWidth(_ captions: [String]) -> CGFloat {
         let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 13)]
         return ceil(captions.map { ($0 as NSString).size(withAttributes: attrs).width }.max() ?? 0)
@@ -272,14 +249,11 @@ public final class SettingsWindowController: NSObject {
                         String(localized: "Icon toggle duration"),
                         String(localized: "Turn off below battery % (5…100)")]
         let cw = Self.captionWidth(captions)
-        keepLastField = numberField(value: prefs.historyLimit,
-                                     action: #selector(keepLastChanged)) { self.prefs.setHistoryLimit($0) }
+        keepLastField = numberField(value: prefs.historyLimit)
         row(caption: captions[0], view: keepLastField, in: stack, captionWidth: cw)
-        expireDaysField = numberField(value: prefs.historyExpireDays,
-                                      action: #selector(expireChanged)) { self.prefs.setHistoryExpireDays($0) }
+        expireDaysField = numberField(value: prefs.historyExpireDays)
         row(caption: captions[1], view: expireDaysField, in: stack, captionWidth: cw)
-        inlineCountField = numberField(value: prefs.menuInlineCount,
-                                       action: #selector(inlineChanged)) { self.prefs.setMenuInlineCount($0) }
+        inlineCountField = numberField(value: prefs.menuInlineCount)
         row(caption: captions[2], view: inlineCountField, in: stack, captionWidth: cw)
         // ревизия 19: деструктивная очистка — отдельной строкой, а не
         // в чужой строке «Show in menu»
@@ -297,8 +271,7 @@ public final class SettingsWindowController: NSObject {
         durationPopup.target = self
         durationPopup.action = #selector(durationChanged)
         row(caption: captions[3], view: durationPopup, in: stack, captionWidth: cw)
-        batteryField = numberField(value: prefs.awakeBatteryThreshold,
-                                   action: #selector(batteryChanged)) { self.prefs.setAwakeBatteryThreshold($0) }
+        batteryField = numberField(value: prefs.awakeBatteryThreshold)
         row(caption: captions[4], view: batteryField, in: stack, captionWidth: cw)
 
         return scroll
@@ -311,9 +284,10 @@ public final class SettingsWindowController: NSObject {
 
         // Blocked apps: таблица на всю ширину вкладки (ревизия 16)
         section(String(localized: "security.blocked.header"), in: stack)
-        let hint = NSTextField(labelWithString: String(localized: "security.blocked.hint"))
+        let hint = NSTextField(wrappingLabelWithString: String(localized: "security.blocked.hint"))
         hint.textColor = .secondaryLabelColor
         stack.addArrangedSubview(hint)
+        hint.widthAnchor.constraint(equalTo: document.widthAnchor, constant: -40).isActive = true
         blockedTable = makeBlockedTable()
         let blockedScroll = NSScrollView()
         blockedScroll.documentView = blockedTable
@@ -341,13 +315,13 @@ public final class SettingsWindowController: NSObject {
         secretsCheckbox = checkbox(String(localized: "security.secrets.toggle"),
                                    action: #selector(toggleSecrets))
         stack.addArrangedSubview(secretsCheckbox)
-        secretTTLField = numberField(value: prefs.secretTTLMinutes,
-                                     action: #selector(secretTTLChanged)) { self.prefs.setSecretTTLMinutes($0) }
+        secretTTLField = numberField(value: prefs.secretTTLMinutes)
         row(caption: String(localized: "security.ttl"), view: secretTTLField, in: stack,
             captionWidth: Self.captionWidth([String(localized: "security.ttl")]))
-        let secretsHint = NSTextField(labelWithString: String(localized: "security.secrets.hint"))
+        let secretsHint = NSTextField(wrappingLabelWithString: String(localized: "security.secrets.hint"))
         secretsHint.textColor = .secondaryLabelColor
         stack.addArrangedSubview(secretsHint)
+        secretsHint.widthAnchor.constraint(equalTo: document.widthAnchor, constant: -40).isActive = true
 
         return scroll
     }
@@ -417,19 +391,15 @@ public final class SettingsWindowController: NSObject {
         stack.addArrangedSubview(headerRow)
         headerRow.widthAnchor.constraint(equalTo: document.widthAnchor, constant: -80).isActive = true
         stack.setCustomSpacing(4, after: headerRow)
-        // Ключи — литералы: String(localized:) не принимает динамическую строку
-        let values = [String(localized: "about.shortcuts.history"),
-                      String(localized: "about.shortcuts.snippets"),
-                      String(localized: "about.shortcuts.awake"),
-                      String(localized: "about.shortcuts.plain"),
-                      String(localized: "about.shortcuts.posix"),
-                      String(localized: "about.shortcuts.saveSnippet"),
-                      String(localized: "about.shortcuts.settings")]
-        // ревизия 19: колонка ключей — по самому длинному ключу, а не 170pt
-        let pairs: [(sym: String, desc: String)] = values.map {
-            let parts = $0.components(separatedBy: " — ")
-            return parts.count == 2 ? (parts[0], parts[1]) : ("", $0)
-        }
+        let pairs: [(sym: String, desc: String)] = [
+            ("⌘⇧V", String(localized: "about.shortcuts.history")),
+            ("⌘⇧B", String(localized: "about.shortcuts.snippets")),
+            (String(localized: "about.keys.awake"), String(localized: "about.shortcuts.awake")),
+            (String(localized: "about.keys.plain"), String(localized: "about.shortcuts.plain")),
+            (String(localized: "about.keys.posix"), String(localized: "about.shortcuts.posix")),
+            (String(localized: "about.keys.save"), String(localized: "about.shortcuts.saveSnippet")),
+            ("⌘,", String(localized: "about.shortcuts.settings"))
+        ]
         let mono = NSFont.monospacedSystemFont(ofSize: 12, weight: .semibold)
         let keyWidth = ceil(pairs.map {
             ($0.sym as NSString).size(withAttributes: [.font: mono]).width
@@ -447,7 +417,7 @@ public final class SettingsWindowController: NSObject {
     }
 
     /// Строка шортката: символы правой колонкой замеренной ширины,
-    /// описание — вторичным цветом; значение ключа — «символы — описание».
+    /// описание — вторичным цветом.
     /// Констрейнт ширины против document создаётся неактивным: его
     /// активирует вызывающий после добавления строки в иерархию.
     private func shortcutRow(_ sym: String, desc: String, keyWidth: CGFloat,
@@ -512,7 +482,6 @@ public final class SettingsWindowController: NSObject {
 
     // MARK: - Действия
 
-    /// Колонтитул настроек и кнопка GitHub — ссылка на репозиторий.
     @objc private func openRepo() {
         NSWorkspace.shared.open(URL(string: "https://github.com/zeklop/clipmouse")!)
     }
@@ -522,12 +491,16 @@ public final class SettingsWindowController: NSObject {
         do {
             if on {
                 try SMAppService.mainApp.register()
+                if SMAppService.mainApp.status == .requiresApproval {
+                    SMAppService.openSystemSettingsLoginItems()
+                    loginCheckbox.state = .mixed
+                }
             } else {
                 try SMAppService.mainApp.unregister()
             }
         } catch {
             Log.app.error("SMAppService: \(error.localizedDescription, privacy: .public)")
-            loginCheckbox.state = .off
+            loginCheckbox.state = SMAppService.mainApp.status == .enabled ? .on : .off
             // Молчаливый откат галочки — тупик «приложение сломано»:
             // показываем причину и подсказку (ревью публикации)
             let alert = NSAlert()
@@ -558,26 +531,6 @@ public final class SettingsWindowController: NSObject {
         let on = secretsCheckbox.state == .on
         prefs.setTemporarySecretsEnabled(on)
         secretTTLField.isEnabled = on
-    }
-
-    @objc private func keepLastChanged() {
-        prefs.setHistoryLimit(Int(keepLastField.stringValue) ?? prefs.historyLimit)
-    }
-
-    @objc private func expireChanged() {
-        prefs.setHistoryExpireDays(Int(expireDaysField.stringValue) ?? prefs.historyExpireDays)
-    }
-
-    @objc private func inlineChanged() {
-        prefs.setMenuInlineCount(Int(inlineCountField.stringValue) ?? prefs.menuInlineCount)
-    }
-
-    @objc private func batteryChanged() {
-        prefs.setAwakeBatteryThreshold(Int(batteryField.stringValue) ?? prefs.awakeBatteryThreshold)
-    }
-
-    @objc private func secretTTLChanged() {
-        prefs.setSecretTTLMinutes(Int(secretTTLField.stringValue) ?? prefs.secretTTLMinutes)
     }
 
     @objc private func durationChanged() {
@@ -649,7 +602,8 @@ public final class SettingsWindowController: NSObject {
         let row = blockedTable.row(for: sender)
         guard row >= 0, row < blockedData.count else { return }
         var list = prefs.blockedSources
-        list.remove(at: row)
+        let bundle = blockedData[row].bundle
+        list.removeAll { $0 == bundle }
         prefs.setBlockedSources(list)
         reloadBlocked()
     }
@@ -660,7 +614,44 @@ public final class SettingsWindowController: NSObject {
 extension SettingsWindowController: NSTextFieldDelegate {
     public func controlTextDidEndEditing(_ obj: Notification) {
         guard let field = obj.object as? NSTextField else { return }
-        fieldSetters[ObjectIdentifier(field)]?(field.stringValue)
+        let value = Int(field.stringValue.trimmingCharacters(in: .whitespaces))
+        let limit = prefs.historyLimit, days = prefs.historyExpireDays
+        if let value, (field === keepLastField && value < limit) || (field === expireDaysField && value < days) {
+            let alert = NSAlert()
+            alert.messageText = String(localized: "history.reduce")
+            alert.addButton(withTitle: String(localized: "Cancel"))
+            alert.addButton(withTitle: String(localized: "history.apply"))
+            guard alert.runModal() == .alertSecondButtonReturn else {
+                field.stringValue = String(field === keepLastField ? limit : days)
+                return
+            }
+        }
+        switch field {
+        case keepLastField:
+            prefs.setHistoryLimit(value ?? limit)
+            field.stringValue = String(prefs.historyLimit)
+        case expireDaysField:
+            prefs.setHistoryExpireDays(value ?? days)
+            field.stringValue = String(prefs.historyExpireDays)
+        case inlineCountField:
+            prefs.setMenuInlineCount(value ?? prefs.menuInlineCount)
+            field.stringValue = String(prefs.menuInlineCount)
+            NotificationCenter.default.post(name: .clipsDidChange, object: nil)
+        case batteryField:
+            prefs.setAwakeBatteryThreshold(value ?? prefs.awakeBatteryThreshold)
+            field.stringValue = String(prefs.awakeBatteryThreshold)
+        case secretTTLField:
+            prefs.setSecretTTLMinutes(value ?? prefs.secretTTLMinutes)
+            field.stringValue = String(prefs.secretTTLMinutes)
+        default: return
+        }
+        guard limit != prefs.historyLimit || days != prefs.historyExpireDays else { return }
+        Task {
+            do {
+                try await store.applyHistorySettings()
+                NotificationCenter.default.post(name: .clipsDidChange, object: nil)
+            } catch { Toast.show(String(localized: "change.failed")) }
+        }
     }
 }
 
@@ -689,7 +680,7 @@ extension SettingsWindowController: NSTableViewDataSource, NSTableViewDelegate {
         remove.translatesAutoresizingMaskIntoConstraints = false
         remove.toolTip = String(localized: "Remove from the list")
         // VoiceOver читает смысл действия, а не «minus» (ревизия 19)
-        remove.setAccessibilityLabel(String(localized: "Remove from the list"))
+        remove.setAccessibilityLabel(String(localized: "Remove from the list") + " — " + entry.name)
         cell.addSubview(icon)
         cell.addSubview(label)
         cell.addSubview(remove)

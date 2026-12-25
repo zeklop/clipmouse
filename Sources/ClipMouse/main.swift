@@ -81,6 +81,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var controller: StatusItemController?
     private var hotkeys: HotKeyCenter?
 
+    private var appObservers: [NSObjectProtocol] = []
+    private var pendingURLs: [URL] = []
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        NSAppleEventManager.shared().setEventHandler(
+            self, andSelector: #selector(handleGetURL(_:replyEvent:)),
+            forEventClass: AEEventClass(kInternetEventClass),
+            andEventID: AEEventID(kAEGetURL))
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         boot()
     }
@@ -113,6 +123,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { @MainActor [self] in
             do {
                 let store = try ClipStore.openDefault()
+                try await store.applyHistorySettings()
                 self.store = store
                 let tracker = SourceTracker()
                 // Prefs не Sendable: монитор и main держат свои экземпляры
@@ -129,8 +140,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 self.snippets = snippets
 
-                let search = SearchController(store: store, monitor: monitor, prefs: Prefs(),
-                                              snippetsStore: snippets)
+                let search = SearchController(store: store, monitor: monitor, prefs: Prefs())
                 self.search = search
 
                 let awake = AwakeController(prefs: Prefs())
@@ -142,15 +152,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                                       prefs: Prefs())
                 self.controller = controller
 
-                // URL-схема (§9 Фаза 5): /caffeine/activate, /caffeine/deactivate,
-                // /settings/<tab>; один CFBundleURLTypes ничего не вызывает
-                NSAppleEventManager.shared().setEventHandler(
-                    self, andSelector: #selector(handleGetURL(_:replyEvent:)),
-                    forEventClass: AEEventClass(kInternetEventClass),
-                    andEventID: AEEventID(kAEGetURL))
+                for url in pendingURLs { route(url) }
+                pendingURLs.removeAll()
 
-                // Права: опрос раз в 2 с и на didBecomeActive; false→true —
-                // пересоздать хоткеи и включить ремап (§9 Фаза 3/4)
                 let remapper = MouseRemapper(prefs: Prefs(), monitor: monitor)
                 self.remapper = remapper
 
@@ -159,7 +163,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 controller.onMouseToggle = { [weak remapper, weak controller] on in
                     guard let remapper else { return }
                     if on {
-                        if remapper.start() {
+                        if AXIsProcessTrusted(), remapper.start() {
                             controller?.setMouseStatus(nil)
                         } else {
                             controller?.setMouseStatus(
@@ -182,14 +186,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         MouseRemapper.karabinerRunning() ? .karabiner
                         : (remapper.active ? nil : .noAccess))
                 }
+                watcher.onAXRevoked = { [weak remapper, weak controller] in
+                    remapper?.stop()
+                    controller?.setMouseStatus(Prefs().mouseEnabled ? .noAccess : nil)
+                }
                 watcher.start()
                 self.watcher = watcher
 
-                if MouseRemapper.karabinerRunning() {
+                if !prefs.mouseEnabled {
+                    controller.setMouseStatus(nil)
+                } else if MouseRemapper.karabinerRunning() {
                     controller.setMouseStatus(.karabiner)
                 } else if watcher.axGranted {
                     // выключено юзером — не «no access», просто молчим
-                    if prefs.mouseEnabled, !remapper.start() {
+                    if !remapper.start() {
                         controller.setMouseStatus(.noAccess)
                     }
                 } else {
@@ -204,6 +214,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 controller.setHotKeyCenter(hotkeys)
                 controller.setHotkeyError(hotkeys.historyError || hotkeys.snippetsError)
 
+                for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
+                    appObservers.append(NSWorkspace.shared.notificationCenter.addObserver(
+                        forName: name, object: nil, queue: .main
+                    ) { [weak controller, weak remapper, weak hotkeys] _ in
+                        MainActor.assumeIsolated {
+                            hotkeys?.refreshMode()
+                            guard let remapper, Prefs().mouseEnabled else { return }
+                            if MouseRemapper.karabinerRunning() {
+                                remapper.stop()
+                                controller?.setMouseStatus(.karabiner)
+                            } else if !remapper.active && AXIsProcessTrusted() {
+                                controller?.setMouseStatus(remapper.start() ? nil : .noAccess)
+                            }
+                        }
+                    })
+                }
                 await monitor.start()
 
                 // Первый запуск (§9 Фаза 1): окно про иконку, приватность буфера
@@ -230,6 +256,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
               url.scheme?.lowercased() == "clipmouse"
         else { return }
         // clipmouse://caffeine/activate → host = "caffeine", path = "/activate"
+        guard controller != nil else { pendingURLs.append(url); return }
+        route(url)
+    }
+
+    private func route(_ url: URL) {
         let host = url.host?.lowercased() ?? ""
         let actions = url.pathComponents.filter { $0 != "/" }
         // clipmouse://settings/<tab> — открыть настройки на табе:

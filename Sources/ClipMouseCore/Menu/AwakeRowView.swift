@@ -75,11 +75,8 @@ final class AwakeRowView: NSView {
         let titleWidth = ceil((Self.rowTitle as NSString).size(
             withAttributes: [.font: Self.titleFont]).width)
         var width = Self.inset + titleWidth
-        if isActive {
-            let labelWidth = ceil(Self.labelReference.size(
-                withAttributes: [.font: Self.labelFont]).width)
-            width += Self.labelGap + labelWidth
-        }
+        let labelWidth = ceil(Self.labelReference.size(withAttributes: [.font: Self.labelFont]).width)
+        width += Self.labelGap + labelWidth
         width += Self.pillsGap + pillsTotalWidth() + Self.inset
         return NSSize(width: max(width, Self.minWidth), height: Self.rowHeight)
     }
@@ -105,7 +102,7 @@ final class AwakeRowView: NSView {
     private func pillsTotalWidth() -> CGFloat {
         var w: CGFloat = 0
         for step in hourSteps { w += hourPillWidth(step) + Self.pillGap }
-        if isActive { w += Self.stopGap + stopPillWidth }
+        w += Self.stopGap + stopPillWidth + Self.pillGap
         return max(w - Self.pillGap, 0)
     }
 
@@ -184,7 +181,7 @@ final class AwakeRowView: NSView {
             if active {
                 NSColor.systemOrange.setFill()
                 path.fill()
-                textColor = .white
+                textColor = .black
             } else {
                 NSColor.separatorColor.setStroke()
                 path.lineWidth = 1
@@ -218,11 +215,11 @@ final class AwakeRowView: NSView {
         guard event.buttonNumber != 1 else { return }
         let p = convert(event.locationInWindow, from: nil)
         let rects = pillRects()
-        if let stop = rects.stop, stop.contains(p) {
+        if let stop = rects.stop, stop.insetBy(dx: -2, dy: -4).contains(p) {
             fireStop()
             return
         }
-        for (seconds, rect) in rects.hours where rect.contains(p) {
+        for (seconds, rect) in rects.hours where rect.insetBy(dx: -2, dy: -4).contains(p) {
             firePick(seconds)
             return
         }

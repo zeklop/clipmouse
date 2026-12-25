@@ -12,7 +12,8 @@ public actor ClipboardMonitor {
     private let prefs: Prefs
     private var timer: DispatchSourceTimer?
     private var lastChangeCount: Int
-    private var ignoreNext = false
+    private var lastPoll = Date()
+    private var dictating = false
     /// Окно подавления диктовок (§9 Фаза 4): Spokenly вставляет через буфер,
     /// frontmost в этот момент — целевое приложение, чёрный список не поможет.
     private var suppressUntil: Date?
@@ -47,10 +48,16 @@ public actor ClipboardMonitor {
         timer = nil
     }
 
-    /// Перед собственной записью в буфер (выбор пункта меню):
-    /// иначе монитор поймает свою же запись как новый клип.
-    func ignoreNextChange() {
-        ignoreNext = true
+    func write(_ clip: Clip, replacing version: Int) -> Int? {
+        let pb = NSPasteboard.general
+        guard pb.changeCount == version, ClipboardIO.write(clip, to: pb) else { return nil }
+        lastChangeCount = pb.changeCount
+        return lastChangeCount
+    }
+
+    func setDictating(_ flag: Bool) {
+        dictating = flag
+        if !flag { suppressDictation(seconds: prefs.dictationSuppressSeconds) }
     }
 
     /// Не сохранять новые клипы до указанного момента (dictationSuppressSeconds).
@@ -71,44 +78,24 @@ public actor ClipboardMonitor {
         }
 
         let pb = NSPasteboard.general
+        let window = max(prefs.historyPollInterval, Date().timeIntervalSince(lastPoll)) + 0.1
+        lastPoll = Date()
         let cc = pb.changeCount
         guard cc != lastChangeCount else { return }
         lastChangeCount = cc
 
-        if ignoreNext {
-            ignoreNext = false
-            return
-        }
-
-        // Окно подавления: changeCount двигается, клипы не сохраняются
+        guard !dictating else { return }
         if let suppressUntil, Date() < suppressUntil {
             return
         }
 
-        guard var clip = ClipboardIO.read(from: pb, prefs: prefs) else { return }
+        guard let value = ClipboardIO.read(from: pb, prefs: prefs) else { return }
+        guard pb.changeCount == cc else { return }
 
         // Источники: кто был фронтом на now - pollInterval и позже (§9 Фаза 1)
-        let window = prefs.historyPollInterval + 0.1
         let sources = await tracker.activeSources(window: window)
 
-        // Чёрный список: блокируем, если хоть один источник окна в списке
-        if let blocked = sources.first(where: { prefs.blockedSources.contains($0) }) {
-            Log.monitor.notice("пропущен источник из чёрного списка: \(blocked, privacy: .private)")
-            return
-        }
-        clip.sourceBundle = sources.first
-
-        // Эвристики секретов — только для текста (§12) и только при
-        // включённом временном хранении (ревизия 15): выключено — секрет
-        // сохраняется как рядовой клип, expiresAt остаётся nil.
-        // Настройка читается в момент захвата.
-        if prefs.temporarySecretsEnabled, clip.kind != .filenames, let text = clip.text,
-           let verdict = SecretHeuristics.check(text) {
-            let ttl = TimeInterval(max(prefs.secretTTLMinutes, 1) * 60)
-            clip.expiresAt = Date().addingTimeInterval(ttl)
-            Log.monitor.info(
-                "сохранено как временный секрет (\(verdict.rule, privacy: .public), длина \(text.count), TTL \(Int(ttl)) с)")
-        }
+        guard let clip = Self.filtered(value, sources: sources, prefs: prefs) else { return }
 
         do {
             try await store.upsert(clip, limit: prefs.historyLimit,
@@ -117,5 +104,16 @@ public actor ClipboardMonitor {
         } catch {
             Log.store.error("upsert: \(error.localizedDescription, privacy: .public)")
         }
+    }
+
+    static func filtered(_ value: Clip, sources: [String], prefs: Prefs) -> Clip? {
+        guard sources.allSatisfy({ !prefs.blockedSources.contains($0) }) else { return nil }
+        var clip = value
+        clip.sourceBundle = sources.count == 1 ? sources.first : nil
+        if prefs.temporarySecretsEnabled, clip.kind != .filenames, let text = clip.text,
+           SecretHeuristics.check(text) != nil {
+            clip.expiresAt = Date().addingTimeInterval(TimeInterval(prefs.secretTTLMinutes * 60))
+        }
+        return clip
     }
 }

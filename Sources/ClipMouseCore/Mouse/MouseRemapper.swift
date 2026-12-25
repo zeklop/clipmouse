@@ -58,6 +58,7 @@ public final class MouseRemapper {
 
     @discardableResult
     public func start() -> Bool {
+        guard !active else { return true }
         guard prefs.mouseEnabled else {
             Log.mouse.info("mouse.enabled = false")
             return false
@@ -124,12 +125,12 @@ public final class MouseRemapper {
             postRightCommand(down: true)
             keyIsDown = true
             startStuckWatchdog()
-            Task { await monitor.suppressDictation(seconds: self.prefs.dictationSuppressSeconds) }
+            Task { await monitor.setDictating(true) }
         case .otherMouseUp:
             postRightCommand(down: false)
             keyIsDown = false
             stuckWatchdog?.cancel()
-            Task { await monitor.suppressDictation(seconds: self.prefs.dictationSuppressSeconds) }
+            Task { await monitor.setDictating(false) }
         default:
             break
         }
@@ -161,6 +162,7 @@ public final class MouseRemapper {
     private func forceModifierUp() {
         guard keyIsDown else { return }
         keyIsDown = false
+        Task { await monitor.setDictating(false) }
         postRightCommand(down: false)
     }
 

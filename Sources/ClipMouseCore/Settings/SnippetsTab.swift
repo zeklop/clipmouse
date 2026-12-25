@@ -154,6 +154,8 @@ final class SnippetsTab: NSObject {
             right.bottomAnchor.constraint(equalTo: root.bottomAnchor),
         ])
 
+        catRemoveButton.setAccessibilityLabel(String(localized: "Delete the category and its snippets"))
+        snipRemoveButton.setAccessibilityLabel(String(localized: "snippet.remove"))
         catRemoveButton.target = self
         catRemoveButton.action = #selector(removeCategory)
         catRemoveButton.toolTip = String(localized: "Delete the category and its snippets")
@@ -166,7 +168,7 @@ final class SnippetsTab: NSObject {
 
         // правый клик по клипу и прочие мутации обновляют обе таблицы
         observer = NotificationCenter.default.addObserver(
-            forName: .clipsDidChange, object: nil, queue: .main) { [weak self] _ in
+            forName: .snippetsDidChange, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor [weak self] in await self?.reload() }
         }
         Task { [weak self] in await self?.reload() }
@@ -252,6 +254,13 @@ final class SnippetsTab: NSObject {
     /// Вход в редактор извне: правый клик по клипу в меню/поиске —
     /// предзаполненное добавление в выбранную категорию.
     func beginAdd(title: String, content: String) {
+        if !editorStack.isHidden {
+            let alert = NSAlert()
+            alert.messageText = String(localized: "snippet.replace")
+            alert.addButton(withTitle: String(localized: "Cancel"))
+            alert.addButton(withTitle: String(localized: "snippet.discard"))
+            guard alert.runModal() == .alertSecondButtonReturn else { return }
+        }
         setMode(.add)
         titleField.stringValue = title
         contentText.string = content
@@ -260,6 +269,7 @@ final class SnippetsTab: NSObject {
 
     private func setMode(_ new: Mode) {
         mode = new
+        categoriesTable.isEnabled = true
         switch new {
         case .list:
             editorStack.isHidden = true
@@ -270,6 +280,7 @@ final class SnippetsTab: NSObject {
             contentText.string = ""
             enterEditor()
         case .edit(let snippet):
+            categoriesTable.isEnabled = false
             editorHeader.stringValue = String(localized: "Edit Snippet")
             titleField.stringValue = snippet.title
             contentText.string = snippet.content
@@ -326,21 +337,26 @@ final class SnippetsTab: NSObject {
         let content = contentText.string
         guard !title.isEmpty, !content.isEmpty else { return }
         let store = store
+        guard saveButton.isEnabled else { return }
+        saveButton.isEnabled = false
         let current = mode
+        let destination = selectedFolder()
         Task { @MainActor [weak self] in
             do {
                 switch current {
                 case .add:
-                    guard let folder = self?.selectedFolder() else { return }
+                    guard let folder = destination else { return }
                     _ = try await store.insertSnippet(folderID: folder.id, title: title, content: content)
                 case .edit(let snippet):
                     try await store.updateSnippet(id: snippet.id, title: title, content: content)
                 case .list:
                     return
                 }
-                NotificationCenter.default.post(name: .clipsDidChange, object: nil)
+                NotificationCenter.default.post(name: .snippetsDidChange, object: nil)
                 self?.setMode(.list)
             } catch {
+                self?.refreshSaveEnabled()
+                Toast.show(String(localized: "change.failed"))
                 Log.store.error("save snippet: \(error.localizedDescription, privacy: .public)")
             }
         }
@@ -405,7 +421,9 @@ final class SnippetsTab: NSObject {
             return
         }
         do {
-            snippets = try await store.snippets(folderID: folder.id)
+            let loaded = try await store.snippets(folderID: folder.id)
+            guard selectedFolder()?.id == folder.id else { return }
+            snippets = loaded
         } catch {
             Log.store.error("snippets: \(error.localizedDescription, privacy: .public)")
             snippets = []
@@ -435,7 +453,7 @@ final class SnippetsTab: NSObject {
         // ревизия 19: пустое состояние «категория есть, сниппетов нет»
         noSnippetsLabel.isHidden = !(hasFolders && !hasSnippets)
         snippetsScroll.isHidden = !hasFolders || !hasSnippets
-        catRemoveButton.isEnabled = hasFolders
+        catRemoveButton.isEnabled = hasFolders && editorStack.isHidden
         snipAddButton.isEnabled = hasFolders
         snipEditButton.isEnabled = selectedSnippet() != nil
         snipRemoveButton.isEnabled = selectedSnippet() != nil
@@ -450,10 +468,12 @@ final class SnippetsTab: NSObject {
     @objc private func addCategory() {
         let store = store
         Task { @MainActor [weak self] in
-            guard let self,
-                  let id = try? await store.insertCategory(title: String(localized: "New Category"))
-            else { return }
-            NotificationCenter.default.post(name: .clipsDidChange, object: nil)
+            guard let self, self.categoriesTable.isEnabled else { return }
+            guard let id = try? await store.insertCategory(title: String(localized: "New Category")) else {
+                Toast.show(String(localized: "change.failed"))
+                return
+            }
+            NotificationCenter.default.post(name: .snippetsDidChange, object: nil)
             await self.reload()
             if let idx = self.folders.firstIndex(where: { $0.id == id }) {
                 self.categoriesTable.selectRowIndexes(IndexSet(integer: idx),
@@ -474,8 +494,9 @@ final class SnippetsTab: NSObject {
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         let store = store
         Task { @MainActor in
-            try? await store.deleteCategory(id: folder.id)
-            NotificationCenter.default.post(name: .clipsDidChange, object: nil)
+            do { try await store.deleteCategory(id: folder.id) }
+            catch { Toast.show(String(localized: "change.failed")); return }
+            NotificationCenter.default.post(name: .snippetsDidChange, object: nil)
         }
     }
 
@@ -491,8 +512,9 @@ final class SnippetsTab: NSObject {
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         let store = store
         Task { @MainActor in
-            try? await store.deleteSnippet(id: snippet.id)
-            NotificationCenter.default.post(name: .clipsDidChange, object: nil)
+            do { try await store.deleteSnippet(id: snippet.id) }
+            catch { Toast.show(String(localized: "change.failed")); return }
+            NotificationCenter.default.post(name: .snippetsDidChange, object: nil)
         }
     }
 }
@@ -600,8 +622,9 @@ extension SnippetsTab: NSTextFieldDelegate, NSTextViewDelegate {
         let id = folders[row].id
         let store = store
         Task { @MainActor in
-            try? await store.updateCategory(id: id, title: new)
-            NotificationCenter.default.post(name: .clipsDidChange, object: nil)
+            do { try await store.updateCategory(id: id, title: new) }
+            catch { Toast.show(String(localized: "change.failed")); return }
+            NotificationCenter.default.post(name: .snippetsDidChange, object: nil)
         }
     }
 

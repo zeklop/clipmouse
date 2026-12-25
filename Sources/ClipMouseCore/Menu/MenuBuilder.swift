@@ -16,13 +16,6 @@ public final class MenuBuilder: NSObject {
     private lazy var settings = {
         let s = SettingsWindowController(store: store, snippetsStore: snippetsStore, prefs: prefs)
         s.onMouseToggle = { [weak self] on in self?.onMouseToggle?(on) }
-        // Тупик «нет категорий» из правого клика по клипу ведёт во вкладку Snippets
-        SnippetSaver.onOpenSettings = { [weak s] in s?.show(tab: .snippets) }
-        // Ревизия 18: правый клик по клипу — инлайн-редактор таба Snippets
-        // с предзаполнением, без внешних диалогов
-        SnippetSaver.onEditRequest = { [weak s] clip in
-            s?.beginSnippetAdd(title: clip.preview, content: clip.text ?? "")
-        }
         return s
     }()
 
@@ -46,6 +39,9 @@ public final class MenuBuilder: NSObject {
         self.snippetsStore = snippetsStore
         self.prefs = prefs
         super.init()
+        SnippetSaver.onEditRequest = { [weak self] clip in
+            self?.settings.beginSnippetAdd(title: clip.expiresAt == nil ? clip.preview : "", content: clip.text ?? "")
+        }
     }
 
     public func build() -> NSMenu {
@@ -73,7 +69,7 @@ public final class MenuBuilder: NSObject {
     // MARK: - Секции
 
     private func fillHistory(in menu: NSMenu) {
-        let inline = recentClips.prefix(max(prefs.menuInlineCount, 0))
+        let inline = recentClips.filter { ($0.expiresAt ?? .distantFuture) > Date() }.prefix(max(prefs.menuInlineCount, 0))
         if inline.isEmpty {
             let empty = NSMenuItem(title: String(localized: "History is empty"), action: nil, keyEquivalent: "")
             empty.isEnabled = false
@@ -96,6 +92,14 @@ public final class MenuBuilder: NSObject {
     /// пилюли 1–5 ч, метка остатка. Часовые длительности — пилюлями,
     /// остальные — меню по клику на молнию. Пока меню открыто, остаток
     /// тикает живьём (startAwakeTick).
+    private weak var awakeRow: AwakeRowView?
+    private weak var offItem: NSMenuItem?
+
+    func refreshAwakeRow() {
+        offItem?.isEnabled = awake?.isActive ?? false
+        if let awakeRow { refreshAwakeRow(awakeRow) }
+    }
+
     private func addAwakeSection(to menu: NSMenu) {
         guard let awake else { return } // Фаза 5 срезана — секции нет
 
@@ -106,21 +110,19 @@ public final class MenuBuilder: NSObject {
         if awake.isActive, let rem = awake.remaining() {
             row.remainingLabel = AwakeController.hmLabel(rem.seconds)
         }
+        awakeRow = row
         row.onPick = { [weak self] seconds in
             guard let self, let awake = self.awake else { return }
             awake.enable(seconds: seconds)
-            self.refreshAwakeRow(row)
         }
         row.onStop = { [weak self] in
             guard let self, let awake = self.awake else { return }
             awake.disable()
-            self.refreshAwakeRow(row)
         }
         row.onLabel = { [weak self] in
             // промах мимо пилюль при включённом кофеине ничего не делает
             guard let self, let awake = self.awake, !awake.isActive else { return }
             awake.enable(seconds: self.prefs.awakeDefaultDuration)
-            self.refreshAwakeRow(row)
         }
 
         let item = NSMenuItem(title: "", action: nil, keyEquivalent: "")
@@ -196,6 +198,7 @@ public final class MenuBuilder: NSObject {
         sub.addItem(.separator())
         let off = NSMenuItem(title: String(localized: "Turn Off"),
                              action: #selector(awakeOff), keyEquivalent: "")
+        offItem = off
         off.target = self
         off.isEnabled = awake?.isActive ?? false
         sub.addItem(off)
@@ -289,7 +292,6 @@ public final class MenuBuilder: NSObject {
                               action: #selector(selectSnippet), keyEquivalent: "")
         item.target = self
         item.tag = Int(snippet.id)
-        item.toolTip = snippet.content
         return item
     }
 
@@ -343,7 +345,7 @@ public final class MenuBuilder: NSObject {
     /// контекстных действий, а view сам ловит клики — левый вставляет,
     /// правый открывает диалог «сохранить как сниппет».
     private func historyItem(for clip: Clip) -> NSMenuItem {
-        var title = clip.preview
+        var title = clip.displayTitle
         let cap = prefs.menuTitleLength
         if title.count > cap { title = String(title.prefix(cap)) + "…" }
         let item = NSMenuItem(title: title, action: #selector(selectClip), keyEquivalent: "")
@@ -352,13 +354,8 @@ public final class MenuBuilder: NSObject {
 
         var image: NSImage?
         if clip.expiresAt != nil {
-            // Временный клип (секрет §12): оранжевые часы вместо превью-картинки;
-            // конфликта нет — эвристики применяются только к .string без blob
             image = Self.tintedSymbol("clock", color: .systemOrange)
             item.toolTip = String(localized: "Temporary — looks like a secret, will be deleted automatically")
-        } else if let blob = clip.blob, let img = Self.menuThumbnail(from: blob) {
-            image = img
-            item.toolTip = clip.sourceBundle
         } else {
             item.toolTip = clip.sourceBundle
         }
@@ -372,8 +369,14 @@ public final class MenuBuilder: NSObject {
             guard let item, let action = item.action else { return }
             _ = NSApp.sendAction(action, to: item.target, from: item)
         }
-        view.onRightClick = { [weak self] in
-            self?.saveClipAsSnippet(clip)
+        if clip.canSaveSnippet {
+            view.onRightClick = { [store] in SnippetSaver.save(clip.id, store: store) }
+        }
+        if clip.kind == .tiff, clip.expiresAt == nil {
+            Task { [weak view, store] in
+                guard view != nil, let blob = try? await store.clip(id: clip.id)?.blob else { return }
+                view?.image = Self.menuThumbnail(from: blob)
+            }
         }
         item.view = view
         return item
@@ -417,35 +420,27 @@ public final class MenuBuilder: NSObject {
     /// Удаление клипа — правым кликом в панели поиска (⌘⌫ из меню убрано
     /// по решению пользователя, ревизия 9).
     @objc private func selectClip(_ sender: NSMenuItem) {
-        guard let id = sender.representedObject as? Int64,
-              let clip = recentClips.first(where: { $0.id == id }) else { return }
-        let store = store, monitor = monitor, prefs = prefs
-        let target = pasteTarget
-        Task { @MainActor in
-            await Paster.paste(clip, mode: .rich, into: target,
-                               monitor: monitor, autoAfterSelect: prefs.pasteAutoAfterSelect)
-            try? await store.markUsed(id: clip.id)
-        }
+        guard let id = sender.representedObject as? Int64 else { return }
+        Paster.select(id, mode: .rich, into: pasteTarget, store: store, monitor: monitor,
+                      auto: prefs.pasteAutoAfterSelect)
     }
-
-    @objc private func deleteClip(_ sender: NSMenuItem) {
-        // больше не зовётся из меню (⌘⌫ убран, ревизия 9);
-        // удаление живёт в контекстном меню панели поиска
-    }
-
-    /// Очистка истории (ревизия 9): убрана из меню в настройки —
-    /// опасность случайного нажатия. Логика в SettingsWindowController.
-
-    // MARK: - Дампы
 
     /// Выбор сниппета: плейсхолдеры разворачиваются, эвристики секретов
     /// к сниппетам не применяются никогда (§9 Фаза 2). Через Paster (§8.4).
     @objc private func selectSnippet(_ sender: NSMenuItem) {
         let snippet = snippetsByFolder.flatMap(\.items).first { $0.id == Int64(sender.tag) }
         guard let snippet else { return }
-        let text = Placeholders.expand(
-            snippet.content,
-            clipboardText: NSPasteboard.general.string(forType: .string))
+        var clipboard: String?
+        if snippet.content.contains("{clipboard}") {
+            let pb = NSPasteboard.general
+            guard let types = pb.types, !types.contains(where: ClipboardIO.concealedMarkers.contains),
+                  let value = pb.string(forType: .string) else {
+                Toast.show(String(localized: "paste.unavailable"))
+                return
+            }
+            clipboard = value
+        }
+        let text = Placeholders.expand(snippet.content, clipboardText: clipboard)
         let clip = Clip(kind: .string, hash: ClipboardIO.sha256Hex(Data(text.utf8)),
                         preview: ClipboardIO.normalizedPreview(text), text: text, blob: nil,
                         sourceBundle: nil, createdAt: Date(), lastUsedAt: Date())
@@ -457,14 +452,6 @@ public final class MenuBuilder: NSObject {
         }
     }
 
-    /// Правый клик по клипу в меню: сохранить как сниппет — общий код
-    /// с панелью поиска в SnippetSaver.
-    private func saveClipAsSnippet(_ clip: Clip) {
-        SnippetSaver.saveClipAsSnippet(clip, store: snippetsStore)
-    }
-
-    /// Открыть настройки на указанном табе — меню и URL-схема
-    /// clipmouse://settings/<tab> (тесты раскладки, внешняя автоматизация).
     func showSettings(tab: SettingsWindowController.Tab) {
         settings.show(tab: tab)
     }
@@ -496,7 +483,7 @@ private final class ClipItemView: NSView {
     var onLeftClick: (@MainActor () -> Void)?
     var onRightClick: (@MainActor () -> Void)?
     private let title: String
-    private let image: NSImage?
+    var image: NSImage? { didSet { needsDisplay = true } }
     private static let inset: CGFloat = 10
     private static let imageSize: CGFloat = 16
 
@@ -519,7 +506,8 @@ private final class ClipItemView: NSView {
     }
 
     override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
-        [NSAccessibilityCustomAction(name: String(localized: "Save as Snippet…"),
+        guard onRightClick != nil else { return nil }
+        return [NSAccessibilityCustomAction(name: String(localized: "Save as Snippet…"),
                                      target: self,
                                      selector: #selector(accessibilitySaveAsSnippet))]
     }
@@ -552,16 +540,20 @@ private final class ClipItemView: NSView {
             NSColor.selectedContentBackgroundColor.setFill()
             bounds.fill()
         }
-        var x = Self.inset
+        let x = Self.inset
         if let image {
             image.draw(at: NSPoint(x: x, y: bounds.midY - Self.imageSize / 2), from: .zero,
                        operation: .sourceOver, fraction: 1)
-            x += Self.imageSize + 6
         }
-        let attrs = titleAttributes()
-        let size = (title as NSString).size(withAttributes: attrs)
-        (title as NSString).draw(at: NSPoint(x: x, y: bounds.midY - size.height / 2),
-                                 withAttributes: attrs)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byTruncatingTail
+        var attrs = titleAttributes()
+        attrs[.paragraphStyle] = paragraph
+        let start = x + Self.imageSize + 6
+        let height = (title as NSString).size(withAttributes: attrs).height
+        (title as NSString).draw(in: NSRect(x: start, y: bounds.midY - height / 2,
+                                          width: max(0, bounds.width - start - x), height: height),
+                                withAttributes: attrs)
     }
 
     override func mouseUp(with event: NSEvent) {

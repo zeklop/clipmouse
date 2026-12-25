@@ -23,6 +23,6 @@ final class SearchPanel: NSPanel {
     }
 
     override func cancelOperation(_ sender: Any?) {
-        orderOut(nil)
+        performClose(nil)
     }
 }

@@ -27,6 +27,12 @@ public final class AwakeController {
     /// seconds == nil → Indefinitely (без таймаута).
     @discardableResult
     public func enable(seconds: Int?) -> Bool {
+        if let (onBattery, percent) = PowerSource.batteryStatus(),
+           onBattery, percent <= prefs.awakeBatteryThreshold {
+            disable()
+            Toast.show(String(localized: "awake.battery"))
+            return false
+        }
         disable()
         var id: IOPMAssertionID = 0
         let status = IOPMAssertionCreateWithDescription(
@@ -37,6 +43,7 @@ public final class AwakeController {
             kIOPMAssertionTimeoutActionRelease as CFString,
             &id)
         guard status == kIOReturnSuccess else {
+            Toast.show(String(localized: "awake.failed"))
             Log.awake.error("IOPMAssertionCreateWithDescription: \(status)")
             return false
         }
@@ -87,7 +94,7 @@ public final class AwakeController {
     private func startPolling() {
         pollTimer?.cancel()
         let t = DispatchSource.makeTimerSource(queue: .main)
-        t.schedule(deadline: .now() + 30, repeating: 30)
+        t.schedule(deadline: .now() + min(30, max(0, expiresAt?.timeIntervalSinceNow ?? 30)))
         t.setEventHandler { [weak self] in
             MainActor.assumeIsolated { self?.periodicCheck() }
         }
@@ -113,6 +120,8 @@ public final class AwakeController {
            onBattery, percent <= prefs.awakeBatteryThreshold {
             Log.awake.notice("батарея \(percent)% ≤ порога — awake выключается")
             disable()
+            return
         }
+        if isActive { startPolling() }
     }
 }

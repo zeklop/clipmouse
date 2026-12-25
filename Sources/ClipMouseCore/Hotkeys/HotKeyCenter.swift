@@ -83,8 +83,8 @@ public final class HotKeyCenter {
         let s2 = register(id: Self.snippetsID,
                           keyCode: UInt32(prefs.hotkeySnippetsKeyCode),
                           modifiers: snippetsMods)
-        historyError = s1 != noErr
-        snippetsError = s2 != noErr
+        historyError = s1 != noErr || !handlerInstalled
+        snippetsError = s2 != noErr || !handlerInstalled
         if historyError { Log.hotkeys.error("RegisterEventHotKey history: OSStatus \(s1)") }
         if snippetsError { Log.hotkeys.error("RegisterEventHotKey snippets: OSStatus \(s2)") }
         Log.hotkeys.info("режим хоткеев: \(self.mode == .parallel ? "parallel (ClipMenu жив)" : "permanent", privacy: .public)")
@@ -99,9 +99,9 @@ public final class HotKeyCenter {
         guard handlerInstalled == false else { return }
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard),
                                  eventKind: UInt32(kEventHotKeyPressed))
-        InstallEventHandler(GetApplicationEventTarget(), hotKeyCallback, 1, &spec,
+        let status = InstallEventHandler(GetApplicationEventTarget(), hotKeyCallback, 1, &spec,
                             Unmanaged.passUnretained(self).toOpaque(), nil)
-        handlerInstalled = true
+        handlerInstalled = status == noErr
     }
 
     private var handlerInstalled = false

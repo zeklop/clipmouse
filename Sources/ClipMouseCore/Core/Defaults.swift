@@ -66,12 +66,12 @@ public struct Prefs {
         ])
     }
 
-    var historyLimit: Int { d.integer(forKey: DefaultsKey.historyLimit) }
-    var historyExpireDays: Int { d.integer(forKey: DefaultsKey.historyExpireDays) }
+    var historyLimit: Int { min(max(d.integer(forKey: DefaultsKey.historyLimit), 10), 500) }
+    var historyExpireDays: Int { min(max(d.integer(forKey: DefaultsKey.historyExpireDays), 1), 365) }
     var historyPollInterval: Double { d.double(forKey: DefaultsKey.historyPollInterval) }
     var historyMaxClipTextBytes: Int { d.integer(forKey: DefaultsKey.historyMaxClipTextBytes) }
     var historyMaxBlobBytes: Int { d.integer(forKey: DefaultsKey.historyMaxBlobBytes) }
-    var menuInlineCount: Int { d.integer(forKey: DefaultsKey.menuInlineCount) }
+    var menuInlineCount: Int { min(max(d.integer(forKey: DefaultsKey.menuInlineCount), 5), 30) }
     var menuTitleLength: Int { min(max(d.integer(forKey: DefaultsKey.menuTitleLength), 1), 200) }
     var pasteAutoAfterSelect: Bool { d.bool(forKey: DefaultsKey.pasteAutoAfterSelect) }
     var pasteRestoreClipboard: Bool { d.bool(forKey: DefaultsKey.pasteRestoreClipboard) }
@@ -81,7 +81,7 @@ public struct Prefs {
     var hotkeySnippetsModifiers: Int { d.integer(forKey: DefaultsKey.hotkeySnippetsModifiers) }
     var blockedSources: [String] { d.stringArray(forKey: DefaultsKey.securityBlockedSources) ?? [] }
     var dictationSuppressSeconds: Double { d.double(forKey: DefaultsKey.securityDictationSuppressSeconds) }
-    var secretTTLMinutes: Int { d.integer(forKey: DefaultsKey.securitySecretTTLMinutes) }
+    var secretTTLMinutes: Int { min(max(d.integer(forKey: DefaultsKey.securitySecretTTLMinutes), 1), 1440) }
     /// Ревизия 15: тумблер временного хранения секретов (дефолт true —
     /// поведение ревизии 14). Выключено — секреты пишутся рядовыми клипами.
     var temporarySecretsEnabled: Bool { d.bool(forKey: DefaultsKey.securityTemporarySecretsEnabled) }

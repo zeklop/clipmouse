@@ -38,6 +38,7 @@ public final class PermissionsWatcher {
     public private(set) var postEventGranted = CGPreflightPostEventAccess()
 
     /// false → true по Accessibility: пересоздать тап и хоткеи.
+    public var onAXRevoked: (() -> Void)?
     public var onAXGranted: (() -> Void)?
 
     public init() {
@@ -54,6 +55,7 @@ public final class PermissionsWatcher {
     }
 
     public func start() {
+        if axGranted && !grantedOnceMarkerExists() { markGrantedOnce() }
         Log.app.info("AX при старте: \(self.axGranted ? "выдан" : "нет", privacy: .public)")
         let t = DispatchSource.makeTimerSource(queue: .main)
         t.schedule(deadline: .now() + 2, repeating: 2)
@@ -68,6 +70,10 @@ public final class PermissionsWatcher {
         let ax = AXIsProcessTrusted()
         postEventGranted = CGPreflightPostEventAccess()
 
+        if !ax && axGranted {
+            axGranted = false
+            onAXRevoked?()
+        }
         if ax && !axGranted {
             markGrantedOnce()
             axGranted = true

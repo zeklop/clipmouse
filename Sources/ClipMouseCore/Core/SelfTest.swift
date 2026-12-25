@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import SQLite3
 
@@ -89,7 +90,8 @@ public enum SelfTest {
             try await first.upsert(marker, limit: 10, expireDays: 1)
             marker.sourceBundle = "new.app"
             try await first.upsert(marker, limit: 10, expireDays: 1)
-            let saved = try await first.recent(limit: 1).first
+            let savedID = try await first.recent(limit: 1).first?.id ?? -1
+            let saved = try await first.clip(id: savedID)
             expect("SQLite: встроенный ноль", saved?.text == marker.text)
             expect("SQLite: источник последнего копирования", saved?.sourceBundle == "new.app")
             await first.close()
@@ -106,7 +108,60 @@ public enum SelfTest {
             expect("SQLite: повтор после ALTER сохраняет данные", try await resumed.count() == 1)
             await resumed.close()
 
+            sqlite3_open(path, &lock)
+            sqlite3_exec(lock, "PRAGMA user_version=999", nil, nil, nil)
+            sqlite3_close(lock)
+            expect("SQLite: неизвестная схема отклонена", (try? ClipStore(path: path)) == nil)
+
+            let suite = "dev.zeklop.clipmouse.test.\(UUID().uuidString)"
+            guard let defaults = UserDefaults(suiteName: suite) else { throw ClipStore.StoreError.missingRow }
+            defer { defaults.removePersistentDomain(forName: suite) }
+            let prefs = Prefs(defaults: defaults)
+            let testBoard = NSPasteboard.withUniqueName()
+            defer { testBoard.releaseGlobally() }
+            let capture = try ClipStore(path: dir + "/capture.sqlite")
+            for n in 1...121 {
+                testBoard.clearContents()
+                let text = "проверка номер \(min(n, 120))"
+                guard testBoard.setString(text, forType: .string),
+                      let input = ClipboardIO.read(from: testBoard, prefs: prefs),
+                      let item = ClipboardMonitor.filtered(input, sources: ["test"], prefs: prefs),
+                      item.text == text, item.expiresAt == nil else { throw ClipStore.StoreError.missingRow }
+                try await capture.upsert(item, limit: 200, expireDays: 30)
+            }
+            expect("изолированный буфер: 120 строк и повтор", try await capture.count() == 120)
+            await capture.close()
+            testBoard.setData(Data(), forType: ClipboardIO.concealedMarkers[0])
+            expect("маркер приватности исключает запись", ClipboardIO.read(from: testBoard, prefs: prefs) == nil)
+            defaults.set(["blocked"], forKey: DefaultsKey.securityBlockedSources)
+            expect("смена источника: запрещён любой из двух",
+                   ClipboardMonitor.filtered(marker, sources: ["blocked","test"], prefs: prefs) == nil)
+            defaults.set([], forKey: DefaultsKey.securityBlockedSources)
+            expect("снятие блокировки разрешает захват",
+                   ClipboardMonitor.filtered(marker, sources: ["blocked"], prefs: prefs)?.sourceBundle == "blocked")
+            let token = makeClip("ghp_" + String(repeating: "abc123", count: 6))
+            expect("захват: выставлен срок хранения",
+                   ClipboardMonitor.filtered(token, sources: [], prefs: prefs)?.expiresAt != nil)
+
             let store = try ClipStore(path: dir + "/t.sqlite")
+            let blob = Clip(kind: .pdf, hash: "pdf", preview: "PDF", text: nil,
+                            blob: Data([1, 2, 3]), sourceBundle: nil, createdAt: Date(), lastUsedAt: Date())
+            try await store.upsert(blob, limit: 10, expireDays: 1)
+            let summary = try await store.recent(limit: 1).first
+            expect("список не загружает оригиналы", summary != nil && summary?.blob == nil)
+            if let summary {
+                expect("выборка по id возвращает оригинал", try await store.clip(id: summary.id)?.blob == blob.blob)
+                try await store.delete(id: summary.id)
+            }
+            let fileURL = Clip(kind: .url, hash: "file", preview: "file", text: "file:///tmp/test%20file",
+                               blob: nil, sourceBundle: nil, createdAt: Date(), lastUsedAt: Date())
+            let pathClip = Paster.content(fileURL, mode: .posixPath)
+            expect("POSIX: декодированный текст", pathClip?.kind == .string && pathClip?.text == "/tmp/test file")
+            let filesClip = Clip(kind: .filenames, hash: "files", preview: "files", text: #"["/a","/б"]"#,
+                                 blob: nil, sourceBundle: nil, createdAt: Date(), lastUsedAt: Date())
+            expect("POSIX: несколько файлов", Paster.content(filesClip, mode: .posixPath)?.text == "/a\n/б")
+            expect("текстовый режим не вставляет ярлык PDF", Paster.content(blob, mode: .plain) == nil)
+
 
             try await store.upsert(makeClip("первый"), limit: 200, expireDays: 30)
             try await store.upsert(makeClip("второй"), limit: 200, expireDays: 30)
@@ -154,17 +209,21 @@ public enum SelfTest {
             secret.expiresAt = Date().addingTimeInterval(3600)
             try await store.upsert(secret, limit: 200, expireDays: 30)
             let storedSecret = (try await store.recent(limit: 20))
-                .first { $0.text == "временный секрет" }
+                .first { $0.expiresAt != nil }
+            expect("TTL: текст скрыт в списке", storedSecret?.preview == "" && storedSecret?.text != secret.text)
             expect("expires_at: round-trip через recent",
                    storedSecret.map { abs(($0.expiresAt?.timeIntervalSinceNow ?? 0) - 3600) < 5 } == true)
             secret.expiresAt = Date().addingTimeInterval(0.15)
             try await store.upsert(secret, limit: 200, expireDays: 30)
             try await Task.sleep(for: .milliseconds(200))
             expect("TTL: просроченный секрет скрыт до очистки",
-                   !(try await store.recent(limit: 20)).contains { $0.text == "временный секрет" })
+                   !(try await store.recent(limit: 20)).contains { $0.expiresAt != nil })
             expect("TTL: очищена одна строка", try await store.purgeExpired() == 1)
             expect("TTL: повторная очистка", try await store.purgeExpired() == 0)
 
+            let longText = makeClip(String(repeating: "abc", count: 3000) + "\u{0}конец")
+            try await store.upsert(longText, limit: 200, expireDays: 30)
+            try await store.upsert(blob, limit: 200, expireDays: 30)
             let oldSnapshot = try await store.clearSnapshot()
             secret.expiresAt = Date().addingTimeInterval(3600)
             try await store.upsert(secret, limit: 200, expireDays: 30)
@@ -181,7 +240,9 @@ public enum SelfTest {
             let copy = try JSONDecoder().decode([Clip].self, from: Data(contentsOf: file))
             expect("очистка: все обычные записи восстановимы",
                    copy.count == current.count - 1 && copy.allSatisfy { !$0.hash.isEmpty })
-            expect("очистка: без временных записей", !copy.contains { $0.text == "временный секрет" })
+            expect("очистка: текст сохранён целиком", copy.contains { $0.text == longText.text })
+            expect("очистка: вложение сохранено целиком", copy.contains { $0.blob == blob.blob })
+            expect("очистка: без временных записей", copy.allSatisfy { $0.expiresAt == nil && $0.hash != secret.hash })
             expect("очистка: база очищена", try await store.count() == 0)
 
             // MARK: миграция v2 (ревизия 12): лечение превью rtf

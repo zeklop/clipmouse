@@ -289,6 +289,11 @@ public actor ClipStore {
     /// Ретеншен по числу и по времени, что раньше (§8.3). pinned не трогает;
     /// исключение — истёкшие временные клипы (expires_at), они удаляются
     /// безусловно: смысл секрета в гарантированном исчезновении.
+    public func applyHistorySettings() throws {
+        let prefs = Prefs()
+        try enforceRetention(limit: prefs.historyLimit, expireDays: prefs.historyExpireDays)
+    }
+
     func enforceRetention(limit: Int, expireDays: Int) throws {
         let stmt = try prepare("""
         DELETE FROM clips WHERE
@@ -322,14 +327,29 @@ public actor ClipStore {
         return Int(sqlite3_changes(db))
     }
 
-    func recent(limit: Int) throws -> [Clip] {
+    /// Оригинал читается только для действия с конкретным клипом.
+    func clip(id: Int64) throws -> Clip? {
         let stmt = try prepare("""
         SELECT id,kind,preview,text,blob,source_bundle,created_at,last_used_at,pinned,expires_at,hash
+        FROM clips WHERE id=?1 AND (expires_at IS NULL OR expires_at > ?2)
+        """)
+        defer { sqlite3_finalize(stmt) }
+        sqlite3_bind_int64(stmt, 1, id)
+        bindDate(stmt, 2, Date())
+        return try Self.next(stmt) ? try rowToClip(stmt) : nil
+    }
+
+    func recent(limit: Int, forMenu: Bool = false) throws -> [Clip] {
+        let stmt = try prepare("""
+        SELECT id,kind,CASE WHEN expires_at IS NULL THEN preview ELSE '' END,
+               CASE WHEN expires_at IS NULL THEN substr(text,1,?3) WHEN text IS NOT NULL THEN '•' END,
+               NULL,source_bundle,created_at,last_used_at,pinned,expires_at,hash
         FROM clips WHERE expires_at IS NULL OR expires_at > ?2 ORDER BY pinned DESC, last_used_at DESC LIMIT ?1;
         """)
         defer { sqlite3_finalize(stmt) }
         sqlite3_bind_int64(stmt, 1, Int64(max(limit, 0)))
         bindDate(stmt, 2, Date())
+        sqlite3_bind_int(stmt, 3, forMenu ? 1 : 4096)
         var out: [Clip] = []
         while try Self.next(stmt) {
             out.append(try rowToClip(stmt))
@@ -393,6 +413,7 @@ public actor ClipStore {
         guard regular > 0, let files = try? fm.contentsOfDirectory(atPath: directory.path) else { return }
         let copies = files.filter { $0.hasPrefix("purge-") && $0.hasSuffix(".json") }
             .map { directory.appendingPathComponent($0) }
+            .filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }
             .sorted { (try? $0.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast >
                       (try? $1.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast }
         for old in copies.dropFirst(3) { try? fm.removeItem(at: old) }

@@ -1,45 +1,24 @@
 import AppKit
 
-/// Общая точка входа «сохранить как сниппет»: правый клик по клипу в меню
-/// и в панели поиска ведёт сюда, чтобы поведение не расходилось.
-/// Ревизия 18: собственных диалогов больше нет — открывается инлайн-редактор
-/// таба Snippets с предзаполнением (onEditRequest подключает MenuBuilder).
+/// Общий вход из меню и поиска. Перед открытием заново проверяем срок хранения.
 @MainActor
-public final class SnippetSaver: NSObject {
+enum SnippetSaver {
+    static var onEditRequest: ((Clip) -> Void)?
 
-    /// Правый клик по клипу: предзаполненный редактор добавления сниппета —
-    /// заголовок — превью клипа, контент — его текст, категория — выделенная
-    /// слева в табе Snippets. Тупик «нет категорий»: двухкнопочный алерт
-    /// с переходом в таб Snippets — создать категорию из меню нельзя.
-    public static func saveClipAsSnippet(_ clip: Clip, store: SnippetStore) {
-        guard let text = clip.text, !text.isEmpty else { return }
-        Task { @MainActor in
-            let folders = (try? await store.folders()) ?? []
-            guard !folders.isEmpty else {
-                noCategoriesAlert()
+    static func save(_ id: Int64, store: ClipStore) {
+        Task {
+            guard let clip = try? await store.clip(id: id), clip.canSaveSnippet else {
+                Toast.show(String(localized: "paste.unavailable"))
                 return
             }
+            if let expiry = clip.expiresAt {
+                let alert = NSAlert()
+                alert.messageText = String(localized: "snippet.permanent")
+                alert.addButton(withTitle: String(localized: "Cancel"))
+                alert.addButton(withTitle: String(localized: "Save as Snippet…"))
+                guard alert.runModal() == .alertSecondButtonReturn, expiry > Date() else { return }
+            }
             onEditRequest?(clip)
-        }
-    }
-
-    /// Открыть инлайн-редактор сниппета с предзаполнением из клипа;
-    /// подключает MenuBuilder при создании окна настроек.
-    public static var onEditRequest: (@MainActor (Clip) -> Void)?
-
-    /// Переход в настройки (таб Snippets) из тупика «нет категорий»;
-    /// подключает MenuBuilder при создании окна настроек.
-    public static var onOpenSettings: (@MainActor () -> Void)?
-
-    /// Тупик «нет категорий»: [Open Settings] ведёт в таб Snippets,
-    /// контекст клипа теряется — правый клик повторяется после создания.
-    private static func noCategoriesAlert() {
-        let alert = NSAlert()
-        alert.messageText = String(localized: "Add a category first.")
-        alert.addButton(withTitle: String(localized: "open.settings"))
-        alert.addButton(withTitle: String(localized: "Cancel"))
-        if alert.runModal() == .alertFirstButtonReturn {
-            onOpenSettings?()
         }
     }
 }

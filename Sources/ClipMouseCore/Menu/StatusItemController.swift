@@ -37,6 +37,7 @@ public final class StatusItemController: NSObject {
         menuBuilder.onSearch = { [weak self] in self?.showSearch() }
         awake?.onStateChange = { [weak self] in
             MainActor.assumeIsolated {
+                self?.menuBuilder.refreshAwakeRow()
                 self?.syncTooltipTimer()
                 self?.refreshAwakeIndicators()
             }
@@ -55,33 +56,32 @@ public final class StatusItemController: NSObject {
             MainActor.assumeIsolated { self?.refreshCache() }
         })
 
+        observers.append(NotificationCenter.default.addObserver(
+            forName: .snippetsDidChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshSnippets() }
+        })
         refreshCache()
+        refreshSnippets()
     }
 
     // deinit не трогает item/observers: не-Sendable из deinit нельзя (Swift 6),
     // объект живёт всё время процесса, блоки держат weak self
 
     private func refreshCache() {
-        let store = store, snippetsStore = snippetsStore, prefs = prefs
+        let store = store, prefs = prefs
         Task { @MainActor in
             do {
-                menuBuilder.recentClips = try await store.recent(limit: prefs.historyLimit)
+                menuBuilder.recentClips = try await store.recent(limit: min(prefs.menuInlineCount, prefs.historyLimit), forMenu: true)
             } catch {
                 Log.menu.error("recent: \(error.localizedDescription, privacy: .public)")
             }
+        }
+    }
+
+    private func refreshSnippets() {
+        Task { @MainActor in
             do {
-                let folders = try await snippetsStore.folders()
-                menuBuilder.snippetsByFolder = try await withThrowingTaskGroup(
-                    of: (SnippetStore.Folder, [SnippetStore.Snippet]).self) { group in
-                    for folder in folders {
-                        group.addTask {
-                            (folder, try await snippetsStore.snippets(folderID: folder.id))
-                        }
-                    }
-                    var out: [(folder: SnippetStore.Folder, items: [SnippetStore.Snippet])] = []
-                    for try await pair in group { out.append((pair.0, pair.1)) }
-                    return out.sorted { $0.folder.title < $1.folder.title }
-                }
+                menuBuilder.snippetsByFolder = try await snippetsStore.grouped()
             } catch {
                 Log.menu.error("snippets: \(error.localizedDescription, privacy: .public)")
             }
@@ -188,7 +188,7 @@ public final class StatusItemController: NSObject {
             item.button?.toolTip = nil
             return
         }
-        refreshAwakeIndicators()
+        item.button?.toolTip = String(format: String(localized: "awake.remaining"), rem.label)
     }
 
     /// Точка входа для глобального хоткея ⌘⇧V: открытая панель — закрыть,

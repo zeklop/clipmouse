@@ -57,6 +57,26 @@ public actor SnippetStore {
 
     // MARK: - Чтение
 
+    func grouped() throws -> [(folder: Folder, items: [Snippet])] {
+        let stmt = try ClipStore.prepare(db, """
+        SELECT f.id,f.title,s.id,s.title,s.content FROM folders f
+        LEFT JOIN snippets s ON s.folder_id=f.id ORDER BY f.position,f.id,s.position,s.id
+        """)
+        defer { sqlite3_finalize(stmt) }
+        var groups: [(folder: Folder, items: [Snippet])] = []
+        while try ClipStore.next(stmt) {
+            let id = sqlite3_column_int64(stmt, 0)
+            if groups.last?.folder.id != id {
+                groups.append((Folder(id: id, title: ClipStore.text(stmt, 1) ?? ""), []))
+            }
+            if sqlite3_column_type(stmt, 2) != SQLITE_NULL {
+                groups[groups.count - 1].items.append(Snippet(id: sqlite3_column_int64(stmt, 2), folderID: id,
+                    title: ClipStore.text(stmt, 3) ?? "", content: ClipStore.text(stmt, 4) ?? ""))
+            }
+        }
+        return groups
+    }
+
     public func folders() throws -> [Folder] {
         let stmt = try ClipStore.prepare(db, "SELECT id, title FROM folders ORDER BY position;")
         defer { sqlite3_finalize(stmt) }

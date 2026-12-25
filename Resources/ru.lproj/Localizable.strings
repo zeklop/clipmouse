@@ -2,14 +2,14 @@
 
 /* Жизненный цикл приложения */
 "Welcome to ClipMouse" = "Добро пожаловать в ClipMouse";
-"onboarding.text" = "ClipMouse собирает историю буфера обмена в значок ножниц на панели меню.\n\nmacOS один раз попросит доступ к буферу — разрешите его в Настройках системы → Конфиденциальность и безопасность → Буфер обмена (выберите «Всегда разрешать»).\n\nРазрешение Accessibility будет запрошено позже — для поиска и вставки.";
+"onboarding.text" = "Разрешите доступ к буферу, чтобы сохранять историю. В Настройках системы откройте «Конфиденциальность и безопасность» → «Буфер обмена» и выберите для ClipMouse «Всегда разрешать».\n\nДля автоматической вставки и переназначения средней кнопки включите «Универсальный доступ».";
 "Open Privacy Settings…" = "Открыть настройки конфиденциальности…";
 "OK" = "OK";
 "ClipMouse failed to start" = "Не удалось запустить ClipMouse";
 
 /* Меню — История */
 "History is empty" = "История пуста";
-"Right-click a clip to save it as a snippet" = "Правый клик по клипу — сохранить как сниппет";
+"Right-click a clip to save it as a snippet" = "Правый клик по тексту — сохранить сниппет";
 "Temporary — looks like a secret, will be deleted automatically" = "Временный: похоже на секрет, будет удалён автоматически";
 
 /* Меню — Длительности бодрствования */
@@ -45,11 +45,10 @@
 
 /* Диалоги сниппетов */
 "Add a category first." = "Сначала добавьте категорию.";
-"open.settings" = "Открыть настройки";
 "New Category" = "Новая категория";
 "Save" = "Сохранить";
 "delete.category" = "Удалить категорию «%@»?";
-"delete.category.snippets" = "Будет удалено сниппетов: %d.";
+"delete.category.snippets" = "Сниппетов для удаления — %d";
 "Delete the category and its snippets" = "Удалить категорию и все её сниппеты";
 "Delete" = "Удалить";
 "Cancel" = "Отмена";
@@ -78,15 +77,15 @@
 /* Настройки — Основные */
 "Launch at Login" = "Запускать при входе";
 "Middle mouse button → right ⌘" = "Средняя кнопка мыши → правый ⌘";
-"Keep last (10…500)" = "Хранить последних (10…500)";
-"Delete after days (1…365)" = "Удалять через дней (1…365)";
+"Keep last (10…500)" = "Размер истории (10–500)";
+"Delete after days (1…365)" = "Срок без использования, дней (1–365)";
 "Show in menu (5…30)" = "Показывать в меню (5…30)";
 "Clear All History…" = "Очистить всю историю…";
 "Paste immediately after selecting (⌘V)" = "Вставлять сразу после выбора (⌘V)";
 
 /* Настройки — Бодрствование */
-"Icon toggle duration" = "Длительность тоггла иконки";
-"Turn off below battery % (5…100)" = "Выключать при заряде батареи ниже % (5…100)";
+"Icon toggle duration" = "Таймер по правому клику";
+"Turn off below battery % (5…100)" = "Порог заряда батареи, % (5–100)";
 
 /* Настройки — таб «Сниппеты» */
 "Categories" = "Категории";
@@ -99,28 +98,27 @@
 "+ Add running app…" = "+ Добавить запущенное приложение…";
 "Remove from the list" = "Удалить из списка";
 "security.blocked.header" = "Заблокированные приложения";
-"security.blocked.hint" = "Клипы, скопированные в этих приложениях, не сохраняются в историю";
+"security.blocked.hint" = "ClipMouse пропускает новые записи из этих приложений. Прежние записи остаются в истории.";
 "security.secrets.header" = "Временные секреты";
-"security.secrets.toggle" = "Временная защита секретов (автоудаление)";
-"security.ttl" = "Срок жизни, минуты (5…1440)";
-"security.secrets.hint" = "Похожие на секреты клипы удаляются автоматически по истечении срока";
+"security.secrets.toggle" = "Удалять записи, похожие на пароли и токены";
+"security.ttl" = "Срок хранения в минутах (5–1440)";
+"security.secrets.hint" = "Распознавание может ошибаться. Если отключить автоудаление, новые записи будут храниться вместе с остальной историей.";
 
 /* Настройки — таб «О программе» */
 "about.version" = "Версия %@";
-"about.tagline" = "История буфера, сниппеты и бодрствование";
+"about.tagline" = "История буфера, сниппеты и таймер Awake";
 "GitHub" = "GitHub";
 "MIT License" = "MIT License";
-"about.shortcuts.header" = "Горячие клавиши";
-"about.shortcuts.history" = "⌘⇧V — Открыть меню истории";
-"about.shortcuts.snippets" = "⌘⇧B — Открыть меню сниппетов";
-"about.shortcuts.awake" = "Правый клик / ⌥-клик по иконке — Переключить Awake";
-"about.shortcuts.plain" = "⌥ при выборе клипа в поиске — Вставить как plain text";
-"about.shortcuts.posix" = "⌘ при выборе клипа в поиске — Вставить как POSIX-путь";
-"about.shortcuts.saveSnippet" = "Правый клик по клипу — Сохранить как сниппет";
-"about.shortcuts.settings" = "⌘, — Настройки";
+"about.shortcuts.header" = "Сочетания клавиш по умолчанию";
+"about.shortcuts.history" = "Открыть меню истории";
+"about.shortcuts.snippets" = "Открыть меню сниппетов";
+"about.shortcuts.awake" = "Включить или выключить Awake";
+"about.shortcuts.plain" = "Выбрать текст без форматирования";
+"about.shortcuts.posix" = "Выбрать пути к файлам";
+"about.shortcuts.saveSnippet" = "Сохранить как сниппет";
+"about.shortcuts.settings" = "Открыть настройки из меню";
 
 /* Настройки — Футер и окно */
-"footer.version" = "ClipMouse %@ · zeklop";
 "ClipMouse Settings" = "Настройки ClipMouse";
 
 /* Настройки — Оповещения */
@@ -152,3 +150,22 @@
 "No snippets yet" = "Пока нет сниппетов";
 "database.start.failed" = "Не удалось открыть базу истории и сниппетов. Проверьте свободное место и права доступа, затем запустите ClipMouse снова. Исходная база сохранена.";
 "clear.failed" = "История изменилась или не удалось сохранить копию. Записи остались на месте. Повторите попытку.";
+"paste.unavailable" = "Запись недоступна в этом виде";
+"paste.failed" = "Буфер изменился или недоступен";
+"temporary.hidden" = "Временная запись · Скрыто";
+"snippet.permanent" = "На сниппеты автоудаление не действует. Продолжить?";
+"change.failed" = "Не удалось сохранить изменения";
+"history.failed" = "Не удалось загрузить историю";
+"snippet.remove" = "Удалить сниппет";
+"snippet.replace" = "Отменить изменения в текущем черновике?";
+"snippet.discard" = "Удалить черновик";
+"awake.battery" = "Недостаточный заряд для Awake";
+"awake.failed" = "Не удалось включить Awake";
+"history.reduce" = "При уменьшении лимита старые записи могут быть удалены безвозвратно. Применить изменение?";
+"history.apply" = "Применить";
+"clip.text" = "Текст";
+"clip.files" = "Файлы";
+"about.keys.awake" = "Правый клик или ⌥-клик";
+"about.keys.save" = "Правый клик по тексту";
+"about.keys.plain" = "⌥ в поиске";
+"about.keys.posix" = "⌘ в поиске";

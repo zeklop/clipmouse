@@ -5,12 +5,23 @@ import AppKit
 /// по первым 4096 символам. Единственное окно на полный список.
 /// Правый клик по строке: Save as Snippet / Delete / Never save from "<App>".
 @MainActor
-public final class SearchController: NSObject, NSTableViewDataSource, NSTableViewDelegate {
+public final class SearchController: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSWindowDelegate, NSSearchFieldDelegate {
 
     private let store: ClipStore
     private let monitor: ClipboardMonitor
     private let prefs: Prefs
-    private let snippetsStore: SnippetStore
+    private var filtered: [Clip] = []
+    private var generation = 0
+    private var loadingFailed = false
+    private var appNames: [String: String] = [:]
+
+    private func appName(_ bundle: String) -> String {
+        if let name = appNames[bundle] { return name }
+        let name = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle)?
+            .deletingPathExtension().lastPathComponent ?? bundle
+        appNames[bundle] = name
+        return name
+    }
     private let panel = SearchPanel()
     private var searchField: NSSearchField!
     private var tableView: NSTableView!
@@ -22,14 +33,13 @@ public final class SearchController: NSObject, NSTableViewDataSource, NSTableVie
 
     public var isVisible: Bool { panel.isVisible }
 
-    public init(store: ClipStore, monitor: ClipboardMonitor, prefs: Prefs,
-                snippetsStore: SnippetStore) {
+    public init(store: ClipStore, monitor: ClipboardMonitor, prefs: Prefs) {
         self.store = store
         self.monitor = monitor
         self.prefs = prefs
-        self.snippetsStore = snippetsStore
         super.init()
         buildUI()
+        panel.delegate = self
         clipsObserver = NotificationCenter.default.addObserver(
             forName: .clipsDidChange, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -47,10 +57,8 @@ public final class SearchController: NSObject, NSTableViewDataSource, NSTableVie
 
     private func show() {
         // Цель вставки — фронтальное приложение до нас (§9 Фаза 3)
-        if let front = NSWorkspace.shared.frontmostApplication,
-           front.bundleIdentifier != "dev.zeklop.clipmouse" {
-            targetApp = front
-        }
+        let front = NSWorkspace.shared.frontmostApplication
+        targetApp = front?.bundleIdentifier == Bundle.main.bundleIdentifier ? nil : front
         panel.center()
         panel.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -77,7 +85,22 @@ public final class SearchController: NSObject, NSTableViewDataSource, NSTableVie
     }
 
     public func hide() {
+        endSession()
         panel.orderOut(nil)
+    }
+
+    public func windowWillClose(_ notification: Notification) { endSession() }
+
+    public func windowDidResignKey(_ notification: Notification) {
+        if panel.isVisible && globalMonitor != nil { hide() }
+    }
+
+    private func endSession() {
+        generation += 1
+        targetApp = nil
+        filtered.removeAll()
+        items.removeAll()
+        tableView.reloadData()
         if let globalMonitor { NSEvent.removeMonitor(globalMonitor) }
         if let localMonitor { NSEvent.removeMonitor(localMonitor) }
         globalMonitor = nil
@@ -86,33 +109,30 @@ public final class SearchController: NSObject, NSTableViewDataSource, NSTableVie
 
     private func windowDidBecomeKey() {
         searchField.stringValue = ""
-        Task { @MainActor in
-            await reload()
-            tableView.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
-            window?.makeFirstResponder(searchField)
-        }
+        panel.makeFirstResponder(searchField)
+        Task { @MainActor in await reload() }
     }
-
-    private var window: NSWindow? { panel }
-
-    // MARK: - Данные
 
     private func reload() async {
-        items = (try? await store.recent(limit: prefs.historyLimit)) ?? []
-        tableView.reloadData()
-        updateEmptyState()
+        generation += 1
+        let request = generation
+        let result = try? await store.recent(limit: prefs.historyLimit)
+        guard generation == request, panel.isVisible else { return }
+        loadingFailed = result == nil
+        items = result ?? []
+        applyFilter(keepSelection: true)
     }
 
-    private var filtered: [Clip] {
+    private func matchingItems() -> [Clip] {
         let query = searchField.stringValue.trimmingCharacters(in: .whitespaces)
         guard !query.isEmpty else { return items }
         // матч по превью, первым 4096 символам текста или источнику:
         // «Telegram» покажет всё из ru.keepcoder.Telegram (ревизия 8)
         return items.filter { clip in
             if clip.preview.localizedStandardContains(query) { return true }
-            if let source = clip.sourceBundle, source.localizedStandardContains(query) { return true }
-            guard let text = clip.text else { return false }
-            return String(text.prefix(4096)).localizedStandardContains(query)
+            if let source = clip.sourceBundle, source.localizedStandardContains(query) || appName(source).localizedStandardContains(query) { return true }
+            guard clip.expiresAt == nil, let text = clip.text else { return false }
+            return text.localizedStandardContains(query)
         }
     }
 
@@ -121,19 +141,21 @@ public final class SearchController: NSObject, NSTableViewDataSource, NSTableVie
     private func buildUI() {
         let field = NSSearchField()
         field.placeholderString = String(localized: "Search clipboard history")
-        field.target = self
-        field.action = #selector(queryChanged)
+        field.delegate = self
         self.searchField = field
 
         let table = NSTableView()
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("clip"))
         column.width = 520
+        column.resizingMask = .autoresizingMask
+        table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
+        panel.contentMinSize = NSSize(width: 350, height: 220)
         table.addTableColumn(column)
         table.headerView = nil
         table.delegate = self
         table.dataSource = self
         table.usesAlternatingRowBackgroundColors = false
-        table.rowHeight = 34
+        table.rowHeight = 38
         table.doubleAction = #selector(chooseRow)
         table.target = self
         table.style = .fullWidth
@@ -174,20 +196,45 @@ public final class SearchController: NSObject, NSTableViewDataSource, NSTableVie
 
     private func updateEmptyState() {
         emptyLabel.isHidden = !filtered.isEmpty
-        emptyLabel.stringValue = searchField.stringValue.isEmpty
+        emptyLabel.stringValue = loadingFailed ? String(localized: "history.failed") : searchField.stringValue.isEmpty
             ? String(localized: "No clips yet") : String(localized: "Nothing found")
     }
 
     // MARK: - Действия
 
-    @objc private func queryChanged() {
-        tableView.reloadData()
-        updateEmptyState()
-        tableView.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+    public func controlTextDidChange(_ obj: Notification) {
+        applyFilter(keepSelection: false)
     }
 
-    /// Модификаторы читаются в момент Enter/клика, не при открытии панели:
-    /// ⌥ — plain, ⌘ — posix path (§9 Фаза 3).
+    private func applyFilter(keepSelection: Bool) {
+        let row = tableView.selectedRow
+        let id = keepSelection && filtered.indices.contains(row) ? filtered[row].id : nil
+        filtered = matchingItems()
+        tableView.reloadData()
+        updateEmptyState()
+        guard !filtered.isEmpty else { return }
+        let index = filtered.firstIndex { $0.id == id } ?? (keepSelection ? min(max(row, 0), filtered.count - 1) : 0)
+        select(index)
+    }
+
+    private func select(_ row: Int) {
+        guard filtered.indices.contains(row) else { return }
+        tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        tableView.scrollRowToVisible(row)
+    }
+
+    public func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
+        switch command {
+        case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)):
+            chooseRow()
+        case #selector(NSResponder.moveDown(_:)): select(tableView.selectedRow + 1)
+        case #selector(NSResponder.moveUp(_:)): select(tableView.selectedRow - 1)
+        case #selector(NSResponder.cancelOperation(_:)): hide()
+        default: return false
+        }
+        return true
+    }
+
     @objc private func chooseRow() {
         let row = tableView.selectedRow
         guard row >= 0, row < filtered.count else { return }
@@ -201,24 +248,14 @@ public final class SearchController: NSObject, NSTableViewDataSource, NSTableVie
         } else {
             mode = .rich
         }
-        hide()
-        let monitor = monitor, store = store, prefs = prefs
         let target = targetApp
-        Task { @MainActor in
-            await Paster.paste(clip, mode: mode, into: target,
-                               monitor: monitor, autoAfterSelect: prefs.pasteAutoAfterSelect)
-            try? await store.markUsed(id: clip.id)
-        }
+        hide()
+        Paster.select(clip.id, mode: mode, into: target, store: store, monitor: monitor,
+                      auto: prefs.pasteAutoAfterSelect)
     }
-
-    // MARK: - NSTableViewDataSource / Delegate
 
     public func numberOfRows(in tableView: NSTableView) -> Int {
         filtered.count
-    }
-
-    public func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-        nil
     }
 
     public func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
@@ -226,16 +263,38 @@ public final class SearchController: NSObject, NSTableViewDataSource, NSTableVie
         guard row < list.count else { return nil }
         let clip = list[row]
 
+        let query = searchField.stringValue.trimmingCharacters(in: .whitespaces)
+        var label = clip.displayTitle
+        if !query.isEmpty, clip.expiresAt == nil, !label.localizedStandardContains(query),
+           clip.kind != .filenames, let text = clip.text, let match = text.localizedStandardRange(of: query) {
+            let start = text.index(match.lowerBound, offsetBy: -18, limitedBy: text.startIndex) ?? text.startIndex
+            label = (start == text.startIndex ? "" : "…") + ClipboardIO.normalizedPreview(String(text[start...]))
+        }
+        let titleText = NSMutableAttributedString(string: label)
+        if !query.isEmpty, clip.expiresAt == nil, let range = label.localizedStandardRange(of: query) {
+            titleText.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: NSRange(range, in: label))
+        }
+        let breakMode: NSLineBreakMode = clip.kind == .filenames ? .byTruncatingMiddle : .byTruncatingTail
+        if let cell = tableView.makeView(withIdentifier: .init("clip-cell"), owner: self) as? NSTableCellView {
+            cell.toolTip = clip.sourceBundle
+            cell.textField?.attributedStringValue = titleText
+            cell.textField?.lineBreakMode = breakMode
+            (cell.subviews.last as? NSTextField)?.stringValue = detailLine(clip)
+            return cell
+        }
         let cell = NSTableCellView()
+        cell.toolTip = clip.sourceBundle
         cell.identifier = NSUserInterfaceItemIdentifier("clip-cell")
-        let title = NSTextField(labelWithString: clip.preview)
+        let title = NSTextField(labelWithAttributedString: titleText)
         title.font = .systemFont(ofSize: 12)
         title.textColor = .labelColor
-        title.lineBreakMode = .byTruncatingHead
+        title.lineBreakMode = breakMode
+        cell.textField = title
         title.maximumNumberOfLines = 1
         let detail = NSTextField(labelWithString: detailLine(clip))
-        detail.font = .systemFont(ofSize: 10)
+        detail.font = .systemFont(ofSize: 11)
         detail.textColor = .secondaryLabelColor
+        detail.lineBreakMode = .byTruncatingTail
 
         cell.addSubview(title)
         cell.addSubview(detail)
@@ -254,19 +313,16 @@ public final class SearchController: NSObject, NSTableViewDataSource, NSTableVie
     }
 
     private func detailLine(_ clip: Clip) -> String {
-        var parts = [clip.kind.rawValue]
+        var parts: [String] = []
+        switch clip.kind {
+        case .string: parts.append(String(localized: "clip.text"))
+        case .filenames: parts.append(String(localized: "clip.files"))
+        default: parts.append(clip.kind.rawValue.uppercased())
+        }
         if clip.expiresAt != nil { parts.append(String(localized: "temporary.label")) }
-        if let source = clip.sourceBundle { parts.append(source) }
-        let df = DateFormatter()
-        df.dateStyle = .short
-        df.timeStyle = .short
-        parts.append(df.string(from: clip.lastUsedAt))
+        if let source = clip.sourceBundle { parts.append(appName(source)) }
+        parts.append(clip.lastUsedAt.formatted(date: .numeric, time: .shortened))
         return parts.joined(separator: " · ")
-    }
-
-    /// Контекстное меню строки: Delete / Never save from "<App>" (§9 Фаза 3).
-    public func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
-        true
     }
 
     /// Правый клик по строке — контекстное меню (§9 Фаза 3).
@@ -277,7 +333,7 @@ public final class SearchController: NSObject, NSTableViewDataSource, NSTableVie
         let clip = filtered[row]
 
         let menu = NSMenu()
-        if clip.text?.isEmpty == false {
+        if clip.canSaveSnippet {
             let save = NSMenuItem(title: String(localized: "Save as Snippet…"),
                                   action: #selector(saveAsSnippet(_:)), keyEquivalent: "")
             save.target = self
@@ -304,15 +360,15 @@ public final class SearchController: NSObject, NSTableViewDataSource, NSTableVie
 
     @objc private func saveAsSnippet(_ sender: NSMenuItem) {
         guard let clip = sender.representedObject as? Clip else { return }
-        SnippetSaver.saveClipAsSnippet(clip, store: snippetsStore)
+        SnippetSaver.save(clip.id, store: store)
     }
 
     @objc private func deleteClip(_ sender: NSMenuItem) {
         let id = Int64(sender.tag)
         let store = store
         Task { @MainActor in
-            try? await store.delete(id: id)
-            await reload()
+            do { try await store.delete(id: id) }
+            catch { Toast.show(String(localized: "change.failed")); return }
             NotificationCenter.default.post(name: .clipsDidChange, object: nil)
         }
     }
@@ -321,10 +377,10 @@ public final class SearchController: NSObject, NSTableViewDataSource, NSTableVie
     /// перезапуска (§9 Фаза 3).
     @objc private func blockSource(_ sender: NSMenuItem) {
         guard let bundle = sender.representedObject as? String else { return }
-        let current = UserDefaults.standard.stringArray(forKey: DefaultsKey.securityBlockedSources)
-            ?? Prefs().blockedSources
+        let current = prefs.blockedSources
         guard !current.contains(bundle) else { return }
-        UserDefaults.standard.set(current + [bundle], forKey: DefaultsKey.securityBlockedSources)
+        prefs.setBlockedSources(current + [bundle])
+        NotificationCenter.default.post(name: .blockedSourcesDidChange, object: nil)
         Log.monitor.notice("источник добавлен в чёрный список: \(bundle, privacy: .private)")
     }
 }
