@@ -6,13 +6,13 @@
   --bg-elevated: #ffffff;
   --label: #1d1d1f;
   --label-2: #515154;
-  --label-3: #86868b;
+  --label-3: #646469;
   --border: rgba(0, 0, 0, 0.09);
   --border-strong: rgba(0, 0, 0, 0.14);
-  --accent: #ff9500;
-  --accent-strong: #f08c00;
+  --accent: #ff9f0a;
+  --accent-strong: #8c4700;
   --accent-soft: rgba(255, 149, 0, 0.12);
-  --on-accent: #ffffff;
+  --on-accent: #1d1d24;
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05), 0 4px 14px rgba(0, 0, 0, 0.06);
   --shadow-lg: 0 2px 6px rgba(0, 0, 0, 0.08), 0 24px 60px rgba(0, 0, 0, 0.16);
   --band-bg: #1d1d1f;
@@ -46,6 +46,8 @@ html {
 }
 
 body {
+  container-type: inline-size;
+  overflow-wrap: anywhere;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
   background: var(--bg);
   color: var(--label);
@@ -61,6 +63,21 @@ body {
 .container { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
 
 a { color: inherit; }
+
+a:focus-visible, button:focus-visible {
+  outline: 3px solid var(--label);
+  outline-offset: 3px;
+}
+.lang-switch button:focus-visible { outline-offset: -3px; }
+.copy-btn:focus-visible { outline-color: #fff; }
+.hero-grid > *, .mock-col, .screen-text { min-width: 0; }
+.hero-visual figcaption {
+  margin-top: 20px;
+  color: var(--label-2);
+  font-size: 13px;
+  text-align: center;
+}
+.install-access { margin-bottom: 18px; }
 
 /* ---------- капсулы хоткеев ---------- */
 
@@ -187,7 +204,7 @@ kbd {
   padding: 5px 12px;
   border: 0;
   background: transparent;
-  color: var(--label-3);
+  color: var(--label-2);
   cursor: pointer;
   font: inherit;
   transition: background 0.15s ease, color 0.15s ease;
@@ -281,7 +298,8 @@ kbd {
   border: 1px solid var(--border-strong);
   border-radius: 16px;
   overflow: hidden;
-  background: var(--bg-elevated);
+  background: #f5f5f7;
+  color: #1d1d24;
   box-shadow: var(--shadow-lg);
 }
 
@@ -324,6 +342,8 @@ kbd {
 /* переключатель вкладок галереи настроек — сегмент-контрол в духе табов приложения */
 .settings-tabs {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 2px;
   width: fit-content;
   max-width: 100%;
@@ -351,7 +371,7 @@ kbd {
 
 .settings-tab:hover { color: var(--label); }
 
-.settings-tab[aria-selected="true"] {
+.settings-tab[aria-pressed="true"] {
   background: var(--accent);
   color: var(--on-accent);
 }
@@ -473,6 +493,7 @@ kbd {
   color: var(--band-label);
 }
 
+.privacy-band { --accent-strong: #ffb340; }
 .privacy-band .section-head h2 { color: var(--band-label); }
 .privacy-band .section-sub { color: var(--band-label-2); }
 
@@ -519,7 +540,6 @@ kbd {
   margin: 14px 0 0;
   font-size: 12.5px;
   color: var(--band-label-2);
-  opacity: 0.85;
 }
 
 .privacy-grid {
@@ -632,7 +652,6 @@ kbd {
 }
 
 .install-disclaimer {
-  margin-top: auto;
   display: flex;
   align-items: flex-start;
   gap: 10px;
@@ -662,24 +681,10 @@ kbd {
   filter: brightness(1.15);
 }
 
-.install-steps {
-  margin: 0 0 16px;
-  padding-left: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  font-size: 13.5px;
-  line-height: 1.45;
-  color: var(--label-2);
-}
-
-.install-steps strong {
-  color: var(--label);
-}
-
 .cmd-box {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: flex-start;
   gap: 10px;
   padding: 10px 12px;
   border-radius: 10px;
@@ -690,28 +695,17 @@ kbd {
   min-width: 0;
 }
 
-.cmd-prompt {
-  color: #ff9f0a;
-  font-family: ui-monospace, "SF Mono", Menlo, monospace;
-  font-size: 13px;
-  font-weight: 600;
-  user-select: none;
-}
-
 .cmd-box code {
-  flex: 1;
-  min-width: 0;
-  overflow-x: auto;
-  white-space: nowrap;
-  font-family: ui-monospace, "SF Mono", Menlo, monospace;
-  font-size: 12.5px;
+  max-width: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: all;
+  font: 13px/1.55 ui-monospace, "SF Mono", Menlo, monospace;
   color: #f5f5f7;
-  scrollbar-width: none;
 }
 
-.cmd-box code::-webkit-scrollbar {
-  display: none;
-}
+.copy-status { color: #f5f5f7; font-size: 14px; }
+.copy-status:empty { display: none; }
 
 .copy-btn {
   all: unset;
@@ -729,7 +723,7 @@ kbd {
 }
 
 .copy-btn:hover {
-  background: var(--accent-strong);
+  filter: brightness(1.08);
 }
 
 .copy-btn:active {
@@ -805,7 +799,7 @@ kbd {
 
 /* ---------- адаптив ---------- */
 
-@media (max-width: 1020px) {
+@container (max-width: 1020px) {
   .site-nav { display: none; }
 
   .hero { padding-top: 56px; }
@@ -823,12 +817,20 @@ kbd {
   .install-cards { grid-template-columns: 1fr; }
 }
 
-@media (max-width: 620px) {
+@container (max-width: 620px) {
   .features-grid { grid-template-columns: 1fr; }
   .privacy-grid { grid-template-columns: 1fr; }
   .stats { grid-template-columns: repeat(2, 1fr); }
   .hero-cta .btn { flex: 1 1 auto; justify-content: center; }
-  .header-inner { gap: 12px; }
+  .header-inner { gap: 8px; }
+  .github-link { display: none; }
+  .header-controls { gap: 8px; }
+  .container { padding-inline: 16px; }
+  .stat { padding: 16px 12px; }
+  .hero { padding: 18px 0 42px; }
+  .section { padding-top: 54px; }
+  .settings-tab { flex: 1 1 45%; }
+  .screen-row.flip .mock-col { order: 2; }
 }
 
 @media (prefers-reduced-motion: reduce) {

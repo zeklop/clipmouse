@@ -1,215 +1,84 @@
-<p align="center">
-  <img src="design/icons/c-utility.svg.png" width="120" alt="ClipMouse app icon — scissors with orange rings on a light squircle tile">
-</p>
+# ClipMouse
 
-<h1 align="center">ClipMouse</h1>
+[По-русски](README.ru.md) · [Website](https://zeklop.github.io/clipmouse/) · [Download the DMG](https://github.com/zeklop/clipmouse/releases/latest)
 
-<p align="center"><strong>Native macOS clipboard manager — history, snippets and keep-awake in one menu bar icon</strong></p>
+Clipboard history for Mac. Press ⌘⇧V, choose something you copied earlier, then press ⌘V to paste it. Use the same menu to search your history, save a reply as a snippet or keep your Mac awake.
 
-<p align="center">
-  <a href="README.ru.md">Читать по-русски</a> ·
-  <a href="https://zeklop.github.io/clipmouse/">Landing page</a>
-</p>
+**macOS 26 or later · Apple silicon · English and Russian**
 
-<p align="center">
-  <img src="https://img.shields.io/badge/platform-macOS%2026%2B-blue" alt="Platform: macOS 26+">
-  <img src="https://img.shields.io/badge/arch-Apple%20Silicon%20arm64-critical" alt="Architecture: Apple Silicon (arm64)">
-  <img src="https://img.shields.io/badge/Swift-6-F05138" alt="Swift 6">
-  <img src="https://img.shields.io/badge/AppKit-pure%20native-success" alt="Pure AppKit">
-  <img src="https://img.shields.io/badge/dependencies-0-success" alt="Zero third-party dependencies">
-  <img src="https://img.shields.io/badge/selftest-39%2F39-brightgreen" alt="Selftest 39/39">
-  <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license">
-</p>
+<img src="docs/assets/en-search.png" width="560" alt="History search in the ClipMouse source build with sample items">
 
-ClipMouse is a native macOS 26 menu bar agent. It replaces **ClipMenu 0.4.3**, a **mouse remapper** rule and a **keep-awake utility**: deduplicated clipboard history, Spotlight-style search, snippets with placeholders, secret protection and caffeine timers. No network, no telemetry, no dependencies.
+## Installation
 
-## Why ClipMouse
+Quit any older copy of ClipMouse. Download the disk image from [GitHub Releases](https://github.com/zeklop/clipmouse/releases), open it and drag ClipMouse to Applications. The app isn’t notarized by Apple. See [how to check your download and open the app](docs/permissions.md).
 
-Everything three utilities used to do — in one native app:
+Allow clipboard access to keep a history. Enable Accessibility for automatic paste and middle-button remapping. To try it out, copy a sentence in Notes and click the scissors in the menu bar.
 
-| Before | With ClipMouse |
-| --- | --- |
-| ClipMenu 0.4.3 — x86_64 binary built in 2008–2009, running on Rosetta 2 | Native arm64 app written in Swift 6 |
-| A Karabiner-Elements rule (middle button → right ⌘ for voice input) | Built-in remap — no extra config files |
-| KeepingYouAwake | Awake timers live in the icon's right-click menu |
+### Homebrew
 
-The original pain: the old ClipMenu stored its clipboard history (`clips.data`) **in plain text**, including passwords and API tokens. ClipMouse was built so secrets never linger on disk: a detected secret is stored as a *temporary* clip — usable for a configurable window (1 hour by default), then auto-deleted from the menu and the database.
-
-### ClipMouse vs the field
-
-Every competitor covers exactly one category; ClipMouse is the only one covering all four — for free. All 20 apps surveyed:
-
-| App | Category | Clipboard history | Snippets | Keep-awake | Mouse remap | Secret protection | Local-only | Open source | Free |
-| --- | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
-| **ClipMouse** | all four | ✓ | ✓ | ✓ | ✓ | ✓ (automatic) | ✓ | ✓ | ✓ |
-| Paste | clipboard | ✓ | — | — | — | — | — (iCloud sync) | — | — (subscription) |
-| Maccy | clipboard | ✓ | — | — | — | ? | ✓ | ✓ | ✓ |
-| CopyClip 2 | clipboard | ✓ | — | — | — | ? | ✓ | — | — ($7.99) |
-| Flycut | clipboard | ✓ | — | — | — | ? | ✓ | ✓ | ✓ |
-| Copied | clipboard | ✓ | — | — | — | ? | — (iCloud) | — | — (abandoned) |
-| Unclutter | clipboard + files + notes | ✓ | — | — | — | ? | ✓ | — | — ($19.99) |
-| Pastebot 3 | clipboard | ✓ | — | — | — | ? | ✓ | — | — (subscription) |
-| Clipy | clipboard | ✓ | ✓ | — | — | ? | ✓ | ✓ | ✓ |
-| TextExpander | snippets | — | ✓ | — | — | — | — (vendor servers) | — | — (~$50/year) |
-| SnippetsLab | snippets | — | ✓ | — | — | ? | — (iCloud) | — | ✓ |
-| aText | snippets | — | ✓ | — | — | ? | — (online activation) | — | — (subscription/lifetime) |
-| Espanso | snippets | — | ✓ | — | — | ? | ✓ | ✓ | ✓ |
-| Amphetamine | keep-awake | — | — | ✓ | — | n/a | ✓ | — | ✓ |
-| KeepingYouAwake | keep-awake | — | — | ✓ | — | n/a | ✓ | ✓ | ✓ |
-| Caffeine | keep-awake | — | — | ? | — | n/a | ✓ | ~ (forks only) | ✓ |
-| Lungo | keep-awake | — | — | ✓ | — | n/a | ✓ | — | — (paid) |
-| Karabiner-Elements | mouse remapper | — | — | — | ✓ | n/a | ✓ | ✓ | ✓ |
-| SteerMouse | mouse remapper | — | — | — | ✓ | n/a | ✓ | — | — (paid upgrades) |
-| BetterMouse | mouse remapper | — | — | — | ✓ | n/a | ✓ | — | — ($7.99) |
-| LinearMouse | mouse remapper | — | — | — | ✓ | n/a | ✓ | ✓ | ✓ |
-
-`?` = undocumented; `~` = broken on current macOS. Caffeine hasn't worked reliably since ~2014, Copied was abandoned in ~2020 and Flycut had no release since December 2020.
-
-## Features
-
-- **Clipboard history** — text, links, images, PDFs and files: up to 200 entries (configurable to 500). Duplicates collapse, storage is 30 days.
-- **Spotlight-style search** — a panel that filters by content and by source app: query “Telegram” finds everything you copied from Telegram. Right-click a clip to save it as a snippet, delete it or block the source app.
-- **Smart paste** — <kbd>⌥</kbd> pastes as plain text, <kbd>⌘</kbd> as a POSIX path. Synthetic-⌘V auto-paste is optional and off by default; it waits for the target app and for modifier keys to be released, and detects Secure Input.
-- **Snippets** — categories and snippets are managed in Settings (a dedicated Snippets tab with inline editing); the bar menu stays insertion-only. Placeholders `{date:HH:mm}`, `{clipboard}` and `{uuid}` expand on paste.
-- **Secret protection** — tokens (`sk-`, `ghp_`, PEM), card numbers and high-entropy strings are stored only as temporary clips: marked with a clock icon, usable for a configurable window (1 hour by default), then auto-deleted from menu and database. Bitwarden, Passwords and Terminal are blocked out of the box. Right-click any clip to keep it as a snippet.
-- **Keep-awake** — right-click the icon and your Mac stays up for an hour: timers from 5 minutes to indefinite, a battery threshold, remaining time glows in the orange rings. Scriptable via the `clipmouse://caffeine/activate?seconds=N` URL scheme.
-- **Middle button → right ⌘** — the middle mouse button becomes right Command, for voice input in Spokenly. CGEventTap with a stuck-key watchdog and a dictation suppression window; the mapping lives here, not in Karabiner.
-- **Native and light** — pure AppKit on Swift 6, zero third-party dependencies, SQLite in WAL mode, launch-at-login, self-signed so Accessibility permission survives rebuilds. Around 0% CPU when idle.
-
-## Shortcuts
-
-| Action | Shortcut |
-| --- | --- |
-| Clipboard history menu | <kbd>⌘⇧V</kbd> |
-| Snippets menu | <kbd>⌘⇧B</kbd> |
-| Keep-awake (caffeine) | right-click the menu bar icon · the Awake row in the menu (1–5 h pills, stop) |
-| Paste from search panel | <kbd>Return</kbd> · plain text <kbd>⌥</kbd> · POSIX path <kbd>⌘</kbd> · close <kbd>Esc</kbd> |
-| Save a clip as snippet | right-click the clip (menu or search) |
-| Settings | <kbd>⌘,</kbd> |
-
-The menu: history → the Awake row (1–5 h pills, stop, "Other durations ▸"; clicking keeps the menu open) → Snippets (insertion + "Manage Snippets…") → Search… → Settings → Quit.
-
-## Privacy — your history never leaves your Mac
-
-ClipMouse never touches the network — **at all**. No telemetry, no analytics, no phone-home updates: there is nothing to count, so there are no counters.
-
-| | |
-| --- | --- |
-| **1.3 MB** | on disk |
-| **~20 MB** | in memory |
-| **0.0%** | CPU when idle |
-| **0** | third-party dependencies |
-
-Measured on a live process, not promised on someone's word.
-
-- **Database at 0600** — SQLite lives in `~/Library/Application Support`: file 0600, directory 0700, excluded from backups.
-- **Concealed types ignored** — `Concealed`, `Transient` and `AutoGenerated` pasteboard types are skipped; password managers mark their copies themselves.
-- **App blocklist** — Bitwarden, Passwords and Terminal are blocked by default; manageable from the UI, per clip: “Never save from” that app.
-- **Backup before purge** — Clear History writes a backup dump first; an accidental purge loses nothing.
-
-## Install
-
-- **Prebuilt DMG** — from [GitHub Releases](https://github.com/zeklop/clipmouse/releases) (on first launch, click “Open Anyway” in [System Settings](docs/permissions.md#1-open-the-app-anyway)).
-- **Terminal one-liner** (verifies SHA-256, strips Gatekeeper quarantine and launches):
-  ```sh
-  curl -fsSL https://zeklop.github.io/clipmouse/install.sh | bash
-  ```
-- **Homebrew Cask**:
-  ```sh
-  brew tap zeklop/tap https://github.com/zeklop/clipmouse && brew install --cask zeklop/tap/clipmouse
-  ```
-- **Build from source**:
-  ```sh
-  git clone https://github.com/zeklop/clipmouse.git
-  cd clipmouse
-  make install   # build → bundle → sign → /Applications
-  make check     # debug + release + selftest; warnings fail the build
-  ```
-
-1. **Clone the repository.** You will need the Command Line Tools for Swift 6 — Xcode is not required.
-2. **`make install`** builds a release binary, generates the icns, signs it (a personal certificate is auto-detected) and copies it to `/Applications`.
-3. **Permissions on first launch** — a one-time setup of two toggles: [First-launch permissions](docs/permissions.md).
-4. **Optional: keep Accessibility across rebuilds.** With the default adhoc signature every rebuild resets the Accessibility permission. Create a personal certificate once: `bash scripts/make-cert.sh`, then follow [docs/codesign-and-tcc.md](docs/codesign-and-tcc.md) — rebuilds stop resetting permissions.
-
-Diagnostic flags of the binary: `--selftest`, `--paste-test` (posts a synthetic ⌘V to the frontmost app), `--spike-right-cmd`. Deep links: `clipmouse://caffeine/activate?seconds=N` and `clipmouse://settings/<tab>`.
-
-## Screenshots
-
-The real interface of the app — no design fiction.
-
-| Search panel | History menu |
-| --- | --- |
-| <img src="docs/assets/search.png" alt="ClipMouse — Spotlight-style clipboard search panel with source-app filter"> | <img src="docs/assets/menu.png" alt="ClipMouse — clipboard history menu with recent clips and snippets"> |
-
-Settings — one window, four tabs:
-
-| **General** — launch, history limits, Awake | **Snippets** — categories and snippet table |
-| --- | --- |
-| <img src="docs/assets/settings-general.png" alt="ClipMouse Settings — General tab: launch at login, history limits, Awake timers"> | <img src="docs/assets/settings-snippets.png" alt="ClipMouse Settings — Snippets tab: categories on the left, snippet table on the right"> |
-| **Security** — blocklist and temporary secrets | **About** — version and shortcuts |
-| <img src="docs/assets/settings-security.png" alt="ClipMouse Settings — Security tab: blocked apps and temporary-secret lifetime"> | <img src="docs/assets/settings-about.png" alt="ClipMouse Settings — About tab: version, GitHub link and shortcuts reference"> |
-
-## Project layout
-
-```
-Sources/ClipMouseCore/     all logic (a library — also used by --selftest)
-  Core/        Prefs, Log, Permissions (TCC), SelfTest
-  Clipboard/   Clip + ClipboardIO, ClipStore (actor, SQLite), ClipboardMonitor,
-               SourceTracker, Paster, SecretHeuristics
-  Menu/        StatusItemController, StatusIcon, MenuBuilder
-  Search/      SearchPanel, SearchView
-  Hotkeys/     HotKeyCenter (Carbon, ⌃⌥ ↔ ⌘⇧ modes)
-  Mouse/       MouseRemapper (tap, watchdog, dictation suppression)
-  Awake/       AwakeController, PowerSource
-  Settings/    SettingsWindow (tabbed), SnippetsTab
-  Snippets/    SnippetStore, SnippetSaver, Placeholders
-Sources/ClipMouse/main.swift   guard, AppDelegate, diagnostics
-scripts/        make-cert.sh, make-icon.swift, phase1-check.sh, spike-right-cmd.swift
-docs/           landing page (GitHub Pages)
-design/icons/   icon concept (SVG is the source of truth)
-```
-
-Settings live under `dev.zeklop.clipmouse`: the UI covers the common cases; rare keys (`history.pollInterval`, `menu.titleLength`, `hotkey.*`, `security.dictationSuppressSeconds`, …) are reachable via `defaults write`.
-
-## Requirements
-
-- macOS 26 or later
-- Apple Silicon (arm64)
-- Command Line Tools for Swift 6 (no Xcode needed)
-
-## FAQ
-
-**What is ClipMouse?**
-A native menu bar clipboard manager for macOS 26 that combines clipboard history, snippets, secret protection, keep-awake timers and a middle-button remap — replacing three separate utilities with one icon.
-
-**Is it a replacement for ClipMenu?**
-Yes — a successor to ClipMenu 0.4.3, an x86_64 binary from 2008–2009 living on Rosetta 2. The ⌘⇧V / ⌘⇧B hotkeys carry over; old history is not migrated (it is a rolling buffer and refills in days; import is on the backlog). ClipMenu's JavaScript actions are intentionally not carried over.
-
-**Does it replace KeepingYouAwake?**
-Yes: right-click the ClipMouse icon toggles it, and the Awake row in the menu gives you 1–5 h pills in one click (the menu stays open, the countdown ticks right in the row), 5–30 minutes and indefinite under "Other durations", a battery threshold, and the countdown glows in the icon's orange rings. There is also a `clipmouse://caffeine/activate?seconds=N` URL scheme for scripts.
-
-**Does ClipMouse phone home?**
-Never. No network access at all — no telemetry, no analytics, no update checks.
-
-**Where is my clipboard history stored?**
-In a local SQLite database in `~/Library/Application Support`: file permissions 0600, directory 0700, excluded from backups. Secrets (tokens, PEM keys, card numbers, high-entropy strings) are stored only as temporary clips and auto-deleted after a configurable window (1 hour by default).
-
-**Are there prebuilt downloads or Homebrew?**
-Yes — a DMG is attached to each [GitHub Release](https://github.com/zeklop/clipmouse/releases), and Homebrew works via a tap:
+Review the [cask](Casks/clipmouse.rb) first. The trust command lets Homebrew run its code. Skip the second line if your version of Homebrew doesn’t have a trust command.
 
 ```sh
 brew tap zeklop/tap https://github.com/zeklop/clipmouse
-brew trust zeklop/tap          # newer Homebrew asks for explicit trust
+brew trust --cask zeklop/tap/clipmouse
 brew install --cask zeklop/tap/clipmouse
 ```
 
-Building from source with `make install` always works too.
+Uninstalling with `--zap` deletes your history, snippets, backups and settings. If you used the old tap, check its URL with `brew tap-info zeklop/tap` before switching.
 
-**Which languages does the UI support?**
-English and Russian — the UI follows your system language (System Settings → General → Language & Region).
+### Terminal
+
+Save the [installer script](docs/install.sh) and read it first. If you trust the script, run `bash install.sh` from the directory where you saved it. The script checks the disk image’s SHA-256 and the app’s signature. If you can’t write to Applications, use Finder instead.
+
+## Using ClipMouse
+
+| Task | Action |
+| --- | --- |
+| Open your history | Press ⌘⇧V or click the scissors |
+| Find an item | Choose Search from the menu and enter some text or an app name |
+| Select a search result | Double-click it. The source build also supports ↑, ↓ and Return |
+| Use plain text | Hold ⌥ while selecting a search result |
+| Copy a file path | Hold ⌘ while choosing a file in search |
+| Save text as a snippet | Right-click the text in your history |
+| Open snippets | Press ⌘⇧B |
+| Open Settings | Press ⌘, while the menu is open |
+| Toggle Awake | Right-click or ⌥-click the scissors |
+
+While ClipMenu is running, use ⌃⌥V and ⌃⌥B. ClipMouse doesn’t import ClipMenu history or JavaScript actions.
+
+- **History.** Save text, links, rich text, images, PDFs and file references. By default, the menu shows 10 items and history holds up to 200. You can raise the limit to 500. Unused items expire after 30 days. Copying an item again moves it to the top.
+- **Paste.** Choosing an item replaces the clipboard contents. Turn on automatic paste in General to paste immediately. You may still need to paste manually in secure fields.
+- **Snippets.** Organize templates into folders in the Snippets tab. Use `{date:HH:mm}` for the time, `{clipboard}` for the current clipboard text and `{uuid}` for a unique ID.
+- **Awake.** Choose 1–5 hours in the menu or select another duration from the submenu. Orange rings mean the timer is running. Set a battery cutoff in Settings.
+- **Mouse.** By default, the middle button acts as the right Command key for dictation. Turn remapping off if you prefer a regular middle click. Remapping pauses while Karabiner is running.
+
+## Privacy
+
+Your history and snippets live in `~/Library/Application Support/ClipMouse/clipmouse.sqlite`. ClipMouse doesn’t upload them or collect usage data. The app doesn’t encrypt the database separately.
+
+- Bitwarden, Passwords and Terminal are excluded by default. Source detection is approximate. Excluding an app leaves earlier entries in place. Items marked Concealed, Transient or AutoGenerated are skipped.
+- Likely passwords and tokens expire after one hour by default. Detection can miss sensitive text. Turn off automatic deletion to keep new items under your usual history settings. Snippets stay until you delete them.
+- **In 0.2.1**, clearing history can leave temporary items in the local `Backups` folder. The source build excludes temporary items from new backups and cancels the operation if export fails. Older backups can still contain private text. Clearing history leaves the system clipboard intact.
+
+## Build from source
+
+Install Command Line Tools with Swift 6.2 or later and the macOS 26 SDK or later.
+
+```sh
+git clone https://github.com/zeklop/clipmouse.git
+cd clipmouse
+make check
+make install
+```
+
+`make check` builds debug and release, treats warnings as errors and runs `--selftest`. Use `make bundle` to build without installing. Quit ClipMouse before running `make install`, then open it from Applications. Local builds use the ClipMouse Dev certificate when available and an ad hoc signature otherwise. You may need to grant Accessibility again after rebuilding.
+
+The entry point is [main.swift](Sources/ClipMouse/main.swift). [ClipMouseCore](Sources/ClipMouseCore) contains the app logic and tests. Preferences use the `dev.zeklop.clipmouse` domain. Run `--paste-test` and `--spike-right-cmd` only in a dedicated test session. The former sends ⌘V to the active app.
+
+For automation, use `clipmouse://caffeine/activate?seconds=1800`, `clipmouse://caffeine/deactivate` or `clipmouse://settings/security`. The available tabs are `general`, `snippets`, `security` and `about`.
 
 ## Status
 
-Phases 0–6 implemented; version 0.2.0 shipped tabbed settings, inline snippet editing and temporary-secret protection; 0.2.1 added the Awake row with 1–5 h pills, a stop pill and a live countdown right in the menu.
+Version 0.2.0 introduced tabbed settings and a snippet editor. Version 0.2.1 added Awake controls and a live countdown in the menu. The previews show the source build. The fixes in the source tree aren’t included in the 0.2.1 download.
 
 ClipMouse 0.2.1 — successor to ClipMenu 0.4.3 · Swift 6 · AppKit · 2026

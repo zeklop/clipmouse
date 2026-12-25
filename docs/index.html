@@ -3,25 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ClipMouse — буфер обмена, сниппеты и «не засыпать» в одной иконке</title>
-  <meta name="description" content="Нативный менеджер буфера обмена для macOS 26: история с дедупликацией, поиск как в Spotlight, сниппеты с плейсхолдерами, защита секретов и режим «не засыпать». Без сети, телеметрии и зависимостей.">
-  <meta property="og:title" content="ClipMouse — clipboard, snippets and keep-awake in one menu bar icon">
-  <meta property="og:description" content="Native macOS 26 clipboard manager: deduplicated history, Spotlight-style search, snippets, secret protection and caffeine timers. No network, no telemetry, no dependencies.">
+  <title>ClipMouse — история буфера обмена для Mac</title>
+  <meta name="description" content="Верните текст, ссылку или картинку, даже если уже скопировали что-то ещё. Выберите запись в меню ClipMouse и нажмите ⌘V. Частые ответы можно сохранить как сниппеты.">
+  <meta property="og:title" content="ClipMouse — история буфера обмена для Mac">
+  <meta property="og:description" content="Верните текст, ссылку или картинку, даже если уже скопировали что-то ещё. Выберите запись в меню ClipMouse и нажмите ⌘V. Частые ответы можно сохранить как сниппеты.">
   <meta property="og:type" content="website">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=0.2.2">
-  <script src="app.js?v=0.2.2" defer></script>
+  <link rel="stylesheet" href="styles.css?v=20261226">
+  <script src="app.js?v=20261226" defer></script>
 </head>
 <body>
 
   <!-- ✂ логотип: геометрия StatusIcon.swift — лезвия (6.1,6)→(15.6,12.3) и (6.1,12)→(15.6,5.7),
-       кольца r 2.1 в (4.3,5.1)/(4.3,12.9), ось r 0.85 в (10.6,9). Кольца оранжевые = режим Awake. -->
+       кольца r 2.55 в (4.6,5.1)/(4.6,12.9), ось r 0.85 в (10.6,9). Кольца оранжевые = режим Awake. -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <defs>
       <g id="scissors">
         <path d="M6.1 6 L15.6 12.3 M6.1 12 L15.6 5.7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none"/>
-        <circle cx="4.3" cy="5.1" r="2.1" fill="var(--accent)" stroke="currentColor" stroke-width="1.5"/>
-        <circle cx="4.3" cy="12.9" r="2.1" fill="var(--accent)" stroke="currentColor" stroke-width="1.5"/>
+        <circle cx="4.6" cy="5.1" r="2.55" fill="var(--accent)" stroke="currentColor" stroke-width="1.5"/>
+        <circle cx="4.6" cy="12.9" r="2.55" fill="var(--accent)" stroke="currentColor" stroke-width="1.5"/>
         <circle cx="10.6" cy="9" r="0.85" fill="currentColor"/>
       </g>
     </defs>
@@ -35,16 +35,16 @@
       </a>
       <nav class="site-nav">
         <a href="#features" data-i18n="nav_features">Возможности</a>
-        <a href="#screens" data-i18n="nav_screens">Экраны</a>
+        <a href="#screens" data-i18n="nav_screens">Настройки</a>
         <a href="#privacy" data-i18n="nav_privacy">Приватность</a>
         <a href="#install" data-i18n="nav_install">Установка</a>
       </nav>
       <div class="header-controls">
-        <div class="lang-switch" role="group" aria-label="Language">
+        <div class="lang-switch" role="group" aria-label="Язык">
           <button type="button" data-lang-btn="ru" aria-pressed="true">RU</button>
           <button type="button" data-lang-btn="en" aria-pressed="false">EN</button>
         </div>
-        <button type="button" class="theme-toggle" data-theme-toggle aria-label="Switch theme">
+        <button type="button" class="theme-toggle" data-theme-toggle aria-label="Включить тёмную тему">
           <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
             <circle cx="12" cy="12" r="3.9"/><path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.5 1.5M17.1 17.1l1.5 1.5M18.6 5.4l-1.5 1.5M6.9 17.1l-1.5 1.5"/>
           </svg>
@@ -66,74 +66,75 @@
     <section class="hero">
       <div class="container hero-grid">
         <div>
-          <h1 data-i18n="hero_h1">Буфер обмена, сниппеты и «не засыпать» — одна иконка в меню-баре</h1>
-          <p class="hero-sub" data-i18n="hero_sub">ClipMouse — нативный агент для macOS 26. Заменяет ClipMenu 0.4.3, правило ремаппера кнопок мыши и keep-awake-утилиту: история с дедупликацией, поиск как в Spotlight, защита секретов и таймеры кофеина. Без сети, телеметрии и зависимостей.</p>
+          <h1 data-i18n="hero_h1">История буфера обмена для Mac</h1>
+          <p class="hero-sub" data-i18n="hero_sub">Верните текст, ссылку или картинку, даже если уже скопировали что-то ещё. Выберите запись в меню ClipMouse и нажмите ⌘V. Частые ответы можно сохранить как сниппеты.</p>
           <div class="hero-hints">
             <span class="pill"><kbd>⌘⇧V</kbd> <span data-i18n="hero_h1h">история</span></span>
             <span class="pill"><kbd>⌘⇧B</kbd> <span data-i18n="hero_h2h">сниппеты</span></span>
-            <span class="pill"><span data-i18n="hero_h3a">правый клик</span> — <span data-i18n="hero_h3b">кофеин</span></span>
+            <span class="pill"><span data-i18n="hero_h3a">правый клик</span> — <span data-i18n="hero_h3b">таймер Awake</span></span>
           </div>
-          <p class="hero-reqs" data-i18n="hero_reqs">macOS 26+ · Apple Silicon · 0 зависимостей</p>
+          <p class="hero-reqs" data-i18n="hero_reqs">macOS 26 или новее · Apple Silicon</p>
           <div class="hero-cta">
-            <a class="btn btn-primary" href="https://github.com/zeklop/clipmouse" data-i18n="hero_gh">Открыть GitHub</a>
-            <a class="btn btn-ghost" href="#install" data-i18n="hero_install">Установка</a>
+            <a class="btn btn-primary" href="#install" data-i18n="hero_install">Установить ClipMouse</a>
+            <a class="btn btn-ghost" href="https://github.com/zeklop/clipmouse" data-i18n="hero_gh">Исходный код</a>
           </div>
         </div>
-        <div class="hero-visual">
+        <figure class="hero-visual">
           <div class="shot shot-xl">
-            <img src="assets/menu.png" data-light-src="assets/menu-light.png" alt="ClipMouse — history menu dropdown with Awake countdown" onerror="this.parentElement.classList.add('no-shot')">
-            <div class="shot-placeholder"><svg width="22" height="22" viewBox="0 0 18 18" aria-hidden="true"><use href="#scissors"/></svg><span data-i18n="ph_shot">Скриншот появится здесь</span></div>
+            <img data-search-img src="assets/ru-search.png" width="1120" height="880" alt="Поиск по истории ClipMouse с примерами записей" onerror="this.parentElement.classList.add('no-shot')">
+            <div class="shot-placeholder"><svg width="22" height="22" viewBox="0 0 18 18" aria-hidden="true"><use href="#scissors"/></svg><span data-i18n="ph_shot">Не удалось загрузить изображение</span></div>
           </div>
-        </div>
+          <figcaption data-i18n="caption">Поиск по истории · Сборка из исходников</figcaption>
+        </figure>
       </div>
     </section>
 
     <section class="section" id="features">
       <div class="container">
         <div class="section-head">
-          <h2 data-i18n="feat_title">Возможности</h2>
-          <p class="section-sub" data-i18n="feat_sub">Всё, что раньше делали три утилиты, — в одном нативном приложении.</p>
+          <h2 data-i18n="feat_title">Как пользоваться ClipMouse</h2>
+          <p class="section-sub" data-i18n="feat_sub">Нажмите на ножницы в строке меню или откройте историю с клавиатуры.</p>
         </div>
         <div class="features-grid">
           <div class="feature">
             <div class="feature-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.2"/><path d="M12 7.6V12l3.2 1.8"/></svg></div>
-            <h3 data-i18n="f1t">История буфера</h3>
-            <p data-i18n="f1d">Текст, ссылки, картинки, PDF и файлы — до 200 записей (настраивается до 500). Повторы схлопываются, хранение — 30 дней.</p>
+            <h3 data-i18n="f1t">Недавние записи</h3>
+            <p data-i18n="f1d">В меню видны последние 10 записей. Скопируйте тот же текст ещё раз, и он вернётся в начало списка без дубликата.</p>
           </div>
           <div class="feature">
             <div class="feature-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.3"/><path d="M15.4 15.4L19.6 19.6"/></svg></div>
-            <h3 data-i18n="f2t">Поиск как в Spotlight</h3>
-            <p data-i18n="f2d">Панель с фильтром по содержимому и по приложению-источнику: запрос «Telegram» покажет всё, что вы копировали из Telegram. Правый клик по клипу — сохранить как сниппет, удалить или заблокировать источник.</p>
+            <h3 data-i18n="f2t">Поиск по истории</h3>
+            <p data-i18n="f2d">Откройте «Поиск…» в меню. Введите часть текста или название приложения. Чтобы увидеть все записи, очистите запрос.</p>
           </div>
           <div class="feature">
             <div class="feature-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="4.5" width="11" height="16" rx="2"/><rect x="9.3" y="2.8" width="5.4" height="3.4" rx="1.2"/><path d="M9.6 13.2l1.8 1.8 3.2-3.6"/></svg></div>
-            <h3 data-i18n="f3t">Умная вставка</h3>
-            <p data-i18n="f3d">⌥ вставляет чистым текстом, ⌘ — POSIX-путём. Автовставка через синтетический ⌘V опциональна и по умолчанию выключена.</p>
+            <h3 data-i18n="f3t">Копирование и вставка</h3>
+            <p data-i18n="f3d">Обычно выбранная запись попадает в буфер. Можно включить автовставку. В поиске удерживайте ⌥ для текста без форматирования или ⌘ для пути к файлу.</p>
           </div>
           <div class="feature">
             <div class="feature-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.2 10.2V5.4a1.2 1.2 0 0 1 1.2-1.2H10l9.4 9.4-6 6L4.2 12.6z"/><circle cx="8.2" cy="8.2" r="1.15"/></svg></div>
             <h3 data-i18n="f4t">Сниппеты</h3>
-            <p><span data-i18n="f4d">Категории и сниппеты — во вкладке настроек, меню бара только для вставки. Плейсхолдеры</span> <code>{date:HH:mm}</code>, <code>{clipboard}</code> <span data-i18n="f4d2">и</span> <code>{uuid}</code> <span data-i18n="f4d3">разворачиваются при вставке.</span></p>
+            <p><span data-i18n="f4d">Сгруппируйте шаблоны по папкам. Для подстановки времени, содержимого буфера и уникального идентификатора используйте</span> <code>{date:HH:mm}</code>, <code>{clipboard}</code> <span data-i18n="f4d2">и</span> <code>{uuid}</code>.</p>
           </div>
           <div class="feature">
             <div class="feature-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.2l7 2.9v5.2c0 4.4-2.9 7.9-7 9.7-4.1-1.8-7-5.3-7-9.7V6.1z"/><path d="M9.1 11.6l2.2 2.2 3.9-4.2"/></svg></div>
-            <h3 data-i18n="f5t">Защита секретов</h3>
-            <p data-i18n="f5d">Токены (sk-, ghp_, PEM), номера карт и высокоэнтропийные строки хранятся только как временные клипы: иконка часов, автоудаление после настраиваемого срока (по умолчанию час); Bitwarden, Passwords и Terminal — в чёрном списке из коробки. Правый клик по клипу — сохранить как сниппет.</p>
+            <h3 data-i18n="f5t">Временные записи</h3>
+            <p data-i18n="f5d">По умолчанию ClipMouse удаляет записи, похожие на пароли и токены, через час. Распознавание может ошибаться. Для важных данных исключите приложение из истории.</p>
           </div>
           <div class="feature">
             <div class="feature-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.9"/><path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.5 1.5M17.1 17.1l1.5 1.5M18.6 5.4l-1.5 1.5M6.9 17.1l-1.5 1.5"/></svg></div>
-            <h3 data-i18n="f6t">Режим «не засыпать»</h3>
-            <p data-i18n="f6d">Правый клик по иконке — тумблер, строка Awake в меню — пилюли 1–5 ч одним кликом (меню не закрывается, остаток тикает в строке); 5–30 минут и «Бессрочно» — под «Другими интервалами». Порог батареи, остаток — в оранжевых кольцах. Скриптам — clipmouse://caffeine/activate?seconds=N.</p>
+            <h3 data-i18n="f6t">Таймер Awake</h3>
+            <p data-i18n="f6d">Чтобы Mac не уснул во время долгой загрузки, выберите в меню от 1 до 5 часов. Правый клик по ножницам включает или выключает таймер. Оранжевые кольца означают, что он работает.</p>
           </div>
           <div class="feature">
             <div class="feature-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="7.2" y="3" width="9.6" height="18" rx="4.8"/><path d="M12 3v4.6"/></svg></div>
-            <h3 data-i18n="f7t">Средняя кнопка → правый ⌘</h3>
-            <p data-i18n="f7d">Средняя кнопка мыши становится правой Command — для голосового ввода в Spokenly. Watchdog ловит залипание модификатора, окно подавления не пускает диктовки в историю. Карта живёт здесь, а не в Karabiner.</p>
+            <h3 data-i18n="f7t">Средняя кнопка мыши</h3>
+            <p data-i18n="f7d">По умолчанию средняя кнопка работает как правый ⌘. Это удобно для диктовки в Spokenly. Отключите переназначение в настройках, если пользуетесь обычным средним кликом.</p>
           </div>
           <div class="feature">
             <div class="feature-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.6 8.2L4.8 12l3.8 3.8M15.4 8.2L19.2 12l-3.8 3.8"/></svg></div>
-            <h3 data-i18n="f8t">Нативный и лёгкий</h3>
-            <p data-i18n="f8d">Чистый AppKit на Swift 6, ноль сторонних зависимостей, SQLite в WAL, автозапуск. Собственный сертификат — права переживают пересборки. В простое — около 0 % CPU.</p>
+            <h3 data-i18n="f8t">Работа без интернета</h3>
+            <p data-i18n="f8d">История и сниппеты доступны без учётной записи. Приложение написано на Swift и AppKit. Автозапуск можно включить в настройках.</p>
           </div>
         </div>
       </div>
@@ -142,39 +143,26 @@
     <section class="section" id="screens">
       <div class="container">
         <div class="section-head">
-          <h2 data-i18n="scr_title">Экраны</h2>
-          <p class="section-sub" data-i18n="scr_sub">Настоящий интерфейс приложения — без графической выдумки.</p>
-        </div>
-
-        <div class="screen-row">
-          <div class="mock-col">
-            <div class="shot">
-              <img src="assets/search.png" alt="ClipMouse — search panel" loading="lazy" onerror="this.parentElement.classList.add('no-shot')">
-              <div class="shot-placeholder"><svg width="22" height="22" viewBox="0 0 18 18" aria-hidden="true"><use href="#scissors"/></svg><span data-i18n="ph_shot">Скриншот появится здесь</span></div>
-            </div>
-          </div>
-          <div class="screen-text">
-            <h3 data-i18n="s1t">Меню истории</h3>
-            <p data-i18n="s1d">Пустой запрос — вся история целиком (в меню бара — только последние 10): содержимое, приложение-источник и время каждого клипа. ⏎ — вставить, ⌥ — чистым текстом, ⌘ — POSIX-путём.</p>
-          </div>
+          <h2 data-i18n="scr_title">Настройки ClipMouse</h2>
+          <p class="section-sub" data-i18n="scr_sub">Выберите вкладку, чтобы посмотреть, что можно изменить. На снимках показана сборка из исходников с демонстрационными данными.</p>
         </div>
 
         <div class="screen-row flip">
           <div class="mock-col">
-            <div class="settings-tabs" role="tablist" aria-label="ClipMouse Settings tabs">
-              <button type="button" class="settings-tab" role="tab" aria-selected="true" data-settings-tab="assets/settings-general.png">General</button>
-              <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="assets/settings-snippets.png">Snippets</button>
-              <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="assets/settings-security.png">Security</button>
-              <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="assets/settings-about.png">About</button>
+            <div class="settings-tabs" role="group" aria-label="Настройки ClipMouse">
+              <button type="button" class="settings-tab" aria-pressed="true" data-settings-tab="general" data-i18n="general">Основные</button>
+              <button type="button" class="settings-tab" aria-pressed="false" data-settings-tab="snippets" data-i18n="snippets">Сниппеты</button>
+              <button type="button" class="settings-tab" aria-pressed="false" data-settings-tab="security" data-i18n="security">Безопасность</button>
+              <button type="button" class="settings-tab" aria-pressed="false" data-settings-tab="about" data-i18n="about">О программе</button>
             </div>
             <div class="shot">
-              <img data-settings-img src="assets/settings-general.png" alt="ClipMouse — settings window, General tab" loading="lazy" onerror="this.parentElement.classList.add('no-shot')">
-              <div class="shot-placeholder"><svg width="22" height="22" viewBox="0 0 18 18" aria-hidden="true"><use href="#scissors"/></svg><span data-i18n="ph_shot">Скриншот появится здесь</span></div>
+              <img data-settings-img src="assets/ru-general.png" width="1196" height="908" alt="Настройки ClipMouse — Основные" loading="lazy" onerror="this.parentElement.classList.add('no-shot')">
+              <div class="shot-placeholder"><svg width="22" height="22" viewBox="0 0 18 18" aria-hidden="true"><use href="#scissors"/></svg><span data-i18n="ph_shot">Не удалось загрузить изображение</span></div>
             </div>
           </div>
           <div class="screen-text">
-            <h3 data-i18n="s2t">Настройки</h3>
-            <p data-i18n="s2d">Одно окно, четыре вкладки: General — автозапуск, лимиты истории и таймеры Awake; Snippets — категории и сниппеты; Security — чёрный список приложений и временные секреты; About — версия и шпаргалка по хоткеям. Вкладки над скриншотом переключаются.</p>
+            <h3 data-i18n="s2t">Что сохранять и как долго</h3>
+            <p data-i18n="s2d">В основных настройках задайте размер истории и срок хранения. На вкладке «Безопасность» исключите приложения и выберите срок для временных записей.</p>
           </div>
         </div>
       </div>
@@ -183,36 +171,36 @@
     <section class="privacy-band" id="privacy">
       <div class="container">
         <div class="section-head">
-          <h2 data-i18n="priv_title">История не покидает ваш Mac</h2>
-          <p class="section-sub privacy-lead" data-i18n-html="priv_lead">ClipMouse не ходит в сеть — <strong>вообще</strong>. Ни телеметрии, ни аналитики, ни «домашних» обновлений: считать нечего, счётчиков нет.</p>
+          <h2 data-i18n="priv_title">Где хранится история</h2>
+          <p class="section-sub privacy-lead" data-i18n-html="priv_lead">ClipMouse хранит историю и сниппеты на этом Mac. Приложение не отправляет их на сервер и не собирает статистику использования.</p>
         </div>
         <div class="stats">
-          <div class="stat"><span class="stat-num" data-i18n="st1n">1,3 МБ</span><span class="stat-cap" data-i18n="st1c">на диске</span></div>
-          <div class="stat"><span class="stat-num" data-i18n="st2n">≈20 МБ</span><span class="stat-cap" data-i18n="st2c">в памяти</span></div>
-          <div class="stat"><span class="stat-num" data-i18n="st3n">0,0 %</span><span class="stat-cap" data-i18n="st3c">CPU в простое</span></div>
-          <div class="stat"><span class="stat-num" data-i18n="st4n">0</span><span class="stat-cap" data-i18n="st4c">сторонних зависимостей</span></div>
+          <div class="stat"><span class="stat-num" data-i18n="st1n">200</span><span class="stat-cap" data-i18n="st1c">записей в истории</span></div>
+          <div class="stat"><span class="stat-num" data-i18n="st2n">30</span><span class="stat-cap" data-i18n="st2c">дней без использования</span></div>
+          <div class="stat"><span class="stat-num" data-i18n="st3n">60</span><span class="stat-cap" data-i18n="st3c">минут для временных записей</span></div>
+          <div class="stat"><span class="stat-num" data-i18n="st4n">10</span><span class="stat-cap" data-i18n="st4c">записей в меню</span></div>
         </div>
-        <p class="stats-note" data-i18n="priv_note">Замерено на живом процессе, а не обещано на слово.</p>
+        <p class="stats-note" data-i18n="priv_note">Это начальные настройки. Их можно изменить.</p>
         <div class="privacy-grid">
           <div class="privacy-item">
             <div class="feature-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.4" y="10.4" width="13.2" height="9.6" rx="2.2"/><path d="M8.4 10.4V7.8a3.6 3.6 0 0 1 7.2 0v2.6"/></svg></div>
-            <h3 data-i18n="p1t">БД с правами 0600</h3>
-            <p data-i18n="p1d">SQLite лежит в ~/Library/Application Support: файл 0600, каталог 0700, исключён из бэкапов.</p>
+            <h3 data-i18n="p1t">Локальная база</h3>
+            <p data-i18n="p1d">База SQLite и резервные копии находятся в папке ClipMouse в Application Support. У приложения нет отдельного шифрования базы.</p>
           </div>
           <div class="privacy-item">
             <div class="feature-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.6 12s3.3-5.8 8.4-5.8 8.4 5.8 8.4 5.8-3.3 5.8-8.4 5.8S3.6 12 3.6 12z"/><path d="M5 19L19 5"/></svg></div>
-            <h3 data-i18n="p2t">Скрытое не читается</h3>
-            <p data-i18n="p2d">Типы пастборда Concealed, Transient и AutoGenerated пропускаются — менеджеры паролей помечают копирование сами.</p>
+            <h3 data-i18n="p2t">Метки приватности</h3>
+            <p data-i18n="p2d">ClipMouse пропускает записи с метками Concealed, Transient и AutoGenerated. Приложения сами решают, ставить ли эти метки.</p>
           </div>
           <div class="privacy-item">
             <div class="feature-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.2"/><path d="M6.4 6.4l11.2 11.2"/></svg></div>
-            <h3 data-i18n="p3t">Чёрный список</h3>
-            <p data-i18n="p3d">Bitwarden, Passwords и Terminal заблокированы по умолчанию; правый клик по клипу — Never save from этого приложения.</p>
+            <h3 data-i18n="p3t">Исключения</h3>
+            <p data-i18n="p3d">По умолчанию исключены Bitwarden, «Пароли» и «Терминал». Источник определяется приблизительно. Добавление приложения в список не удаляет прежние записи.</p>
           </div>
           <div class="privacy-item">
             <div class="feature-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v9M8.6 9.8L12 13.2l3.4-3.4"/><path d="M4.6 15.4V18a1.8 1.8 0 0 0 1.8 1.8h11.2a1.8 1.8 0 0 0 1.8-1.8v-2.6"/></svg></div>
-            <h3 data-i18n="p4t">Дамп перед очисткой</h3>
-            <p data-i18n="p4d">Clear History сначала пишет резервный дамп — случайная очистка ничего не теряет.</p>
+            <h3 data-i18n="p4t">Очистка истории</h3>
+            <p data-i18n="p4d">В версии 0.2.1 при очистке временные записи могут остаться в локальной копии. Сниппеты хранятся отдельно, пока вы их не удалите.</p>
           </div>
         </div>
       </div>
@@ -222,47 +210,46 @@
       <div class="container">
         <div class="section-head">
           <h2 data-i18n="inst_title">Установка</h2>
-          <p class="section-sub" data-i18n="inst_sub">Выберите удобный способ: образ DMG, быстрая установка в Терминале или пакетный менеджер Homebrew.</p>
+          <p class="section-sub" data-i18n="inst_sub">Понадобится Mac с Apple Silicon и macOS 26 или новее. Перед обновлением закройте ClipMouse.</p>
         </div>
 
         <div class="install-cards">
           <!-- Путь 1: DMG -->
-          <div class="install-card">
+          <div class="install-card install-card-featured">
             <div class="install-card-head">
-              <span class="install-badge" data-i18n="inst_dmg_badge">Графический установщик</span>
-              <h3 data-i18n="inst_dmg_title">Скачать .dmg</h3>
-              <p data-i18n="inst_dmg_desc">Классический образ диска. Скачайте и перетащите ClipMouse в «Программы».</p>
+              <span class="install-badge badge-accent" data-i18n="inst_dmg_badge">Рекомендуем</span>
+              <h3 data-i18n="inst_dmg_title">Образ диска</h3>
+              <p data-i18n="inst_dmg_desc">Откройте образ, перетащите ClipMouse в «Программы» и запустите оттуда.</p>
             </div>
             <div class="install-card-action">
               <a class="btn btn-primary btn-block" href="https://github.com/zeklop/clipmouse/releases/download/v0.2.1/ClipMouse-0.2.1.dmg" data-i18n="inst_dmg_btn">Скачать ClipMouse 0.2.1 (.dmg)</a>
             </div>
+            <p class="install-access" data-i18n="inst_access">Для истории разрешите доступ к буферу обмена. Для автовставки и переназначения средней кнопки включите «Универсальный доступ».</p>
             <div class="install-disclaimer">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
               </svg>
-              <span data-i18n-html="inst_notary_note">Приложение без нотаризации Apple: при первом запуске нажмите «Открыть всё равно» в <a href="permissions.ru.md#1-всё-равно-открыть">Системных настройках →</a></span>
+              <span data-i18n-html="inst_notary_note">Приложение не прошло нотариализацию Apple. <a href="https://github.com/zeklop/clipmouse/blob/main/docs/permissions.ru.md#1-всё-равно-открыть">Как проверить загрузку и выдать разрешения</a></span>
             </div>
           </div>
 
-          <!-- Путь 2: Терминал в одну команду -->
-          <div class="install-card install-card-featured">
+          <!-- Путь 2: Терминал -->
+          <div class="install-card">
             <div class="install-card-head">
-              <span class="install-badge badge-accent" data-i18n="inst_term_badge">Терминал · Без карантина</span>
-              <h3 data-i18n="inst_term_title">Установка в одну команду</h3>
-              <p data-i18n="inst_term_desc">Скрипт проверит SHA-256, снимет карантин Gatekeeper и запустит приложение.</p>
+              <span class="install-badge" data-i18n="inst_term_badge">Терминал</span>
+              <h3 data-i18n="inst_term_title">Скрипт установки</h3>
+              <p data-i18n="inst_term_desc">Команда скачивает скрипт во временный файл и выводит его путь. Проверьте содержимое файла перед запуском.</p>
             </div>
-            <ol class="install-steps">
-              <li data-i18n-html="inst_term_step1">Откройте <strong>Терминал</strong> (Spotlight: <kbd>⌘Space</kbd> → «Терминал»)</li>
-              <li data-i18n-html="inst_term_step2">Вставьте команду и нажмите <kbd>Enter</kbd>:</li>
-            </ol>
             <div class="cmd-box">
-              <span class="cmd-prompt">$</span>
-              <code id="cmd-curl">curl -fsSL https://zeklop.github.io/clipmouse/install.sh | bash</code>
-              <button class="copy-btn" type="button" data-copy="curl -fsSL https://zeklop.github.io/clipmouse/install.sh | bash" aria-label="Копировать команду">
+              <code id="cmd-curl">file=$(mktemp) &amp;&amp;
+curl -fsSL https://zeklop.github.io/clipmouse/install.sh -o "$file" &amp;&amp;
+echo "$file"</code>
+              <button class="copy-btn" type="button" aria-describedby="cmd-curl">
                 <span class="copy-text" data-i18n="inst_copy">Копировать</span>
               </button>
+              <span class="copy-status" role="status"></span>
             </div>
-            <p class="cmd-subtext" data-i18n="inst_term_sub">Скрипт открыт и проверяет контрольную сумму перед распаковкой.</p>
+            <p class="cmd-subtext" data-i18n="inst_term_sub">Если доверяете скрипту, выполните в том же окне bash "$file". Скрипт проверит SHA-256 образа и подпись приложения.</p>
           </div>
 
           <!-- Путь 3: Homebrew -->
@@ -270,16 +257,18 @@
             <div class="install-card-head">
               <span class="install-badge" data-i18n="inst_brew_badge">Пакетный менеджер</span>
               <h3 data-i18n="inst_brew_title">Homebrew Cask</h3>
-              <p data-i18n="inst_brew_desc">Для тех, кто управляет софтом через brew. Установка через официальный tap репозиторий.</p>
+              <p data-i18n="inst_brew_desc">Перед установкой проверьте cask в репозитории. Команда trust позволяет Homebrew выполнять его код.</p>
             </div>
             <div class="cmd-box">
-              <span class="cmd-prompt">$</span>
-              <code id="cmd-brew">brew tap zeklop/tap https://github.com/zeklop/clipmouse && brew install --cask zeklop/tap/clipmouse</code>
-              <button class="copy-btn" type="button" data-copy="brew tap zeklop/tap https://github.com/zeklop/clipmouse && brew install --cask zeklop/tap/clipmouse" aria-label="Копировать команду">
+              <code id="cmd-brew">brew tap zeklop/tap https://github.com/zeklop/clipmouse
+brew trust --cask zeklop/tap/clipmouse
+brew install --cask zeklop/tap/clipmouse</code>
+              <button class="copy-btn" type="button" aria-describedby="cmd-brew">
                 <span class="copy-text" data-i18n="inst_copy">Копировать</span>
               </button>
+              <span class="copy-status" role="status"></span>
             </div>
-            <p class="cmd-subtext" data-i18n-html="inst_brew_sub">Свежий brew может запросить <code>brew trust zeklop/tap</code>.</p>
+            <p class="cmd-subtext" data-i18n-html="inst_brew_sub">В старых версиях Homebrew без команды trust пропустите вторую строку.</p>
           </div>
         </div>
 
@@ -289,7 +278,7 @@
             <path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/>
             <path d="M9 18c-4.51 2-5-2-7-2"/>
           </svg>
-          <span data-i18n-html="inst_source_info">Хотите собрать из исходников? Инструкции для разработчиков с <code>make install</code> и <code>make check</code> — в <a href="https://github.com/zeklop/clipmouse#readme" target="_blank" rel="noopener">репозитории на GitHub →</a></span>
+          <span data-i18n-html="inst_source_info"><a href="https://github.com/zeklop/clipmouse/blob/main/README.ru.md">Сборка из исходников и проверка приложения</a></span>
         </div>
       </div>
     </section>
