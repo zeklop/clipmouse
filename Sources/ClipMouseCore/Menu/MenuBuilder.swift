@@ -393,14 +393,15 @@ public final class MenuBuilder: NSObject {
         item.target = self
         item.representedObject = clip.id
 
-        let image = Self.tintedSymbol(clip.symbolName, color: .labelColor)
+        let source = Interface.sourceIcon(clip)
+        let image = source ?? Self.tintedSymbol(clip.symbolName, color: .secondaryLabelColor)
         if clip.expiresAt != nil {
             item.toolTip = String(localized: "Temporary — looks like a secret, will be deleted automatically")
         } else {
             item.toolTip = clip.sourceBundle
         }
 
-        let view = ClipItemView(title: title, image: image, symbol: clip.symbolName)
+        let view = ClipItemView(title: title, image: image, symbol: source == nil ? clip.symbolName : nil)
         let action = prefs.pasteAutoAfterSelect ? String(localized: "clip.paste") : String(localized: "clip.copy")
         let hint = clip.canSaveSnippet ? String(localized: "Right-click a clip to save it as a snippet") : nil
         view.setAccessibilityHelp(action)
@@ -530,12 +531,12 @@ private final class ClipItemView: NSView {
     var onLeftClick: (@MainActor () -> Void)?
     var onRightClick: (@MainActor () -> Void)?
     private let title: String
-    private let symbol: String
+    private let symbol: String?
     var image: NSImage? { didSet { needsDisplay = true } }
     private static let inset: CGFloat = 14
-    private static let imageSize: CGFloat = 16
+    private static let imageSize: CGFloat = 20
 
-    init(title: String, image: NSImage?, symbol: String) {
+    init(title: String, image: NSImage?, symbol: String?) {
         self.symbol = symbol
         self.title = title
         self.image = image
@@ -580,7 +581,7 @@ private final class ClipItemView: NSView {
 
     override var intrinsicContentSize: NSSize {
         let titleWidth = (title as NSString).size(withAttributes: titleAttributes()).width
-        let width = Self.inset * 2 + Self.imageSize + 6 + ceil(titleWidth)
+        let width = Self.inset * 2 + Self.imageSize + 9 + ceil(titleWidth)
         return NSSize(width: min(width, 480), height: 28)
     }
 
@@ -591,7 +592,8 @@ private final class ClipItemView: NSView {
         }
         let x = Self.inset
         let selected = highlighted && symbol != "photo"
-        if let image = selected ? MenuBuilder.tintedSymbol(symbol, color: .selectedMenuItemTextColor) : image {
+        let highlightedImage = selected ? symbol.flatMap { MenuBuilder.tintedSymbol($0, color: .selectedMenuItemTextColor) } : nil
+        if let image = highlightedImage ?? image {
             let scale = Self.imageSize / max(image.size.width, image.size.height, 1)
             let size = NSSize(width: image.size.width * scale, height: image.size.height * scale)
             let rect = NSRect(x: x + (Self.imageSize - size.width) / 2, y: bounds.midY - size.height / 2,
@@ -602,7 +604,7 @@ private final class ClipItemView: NSView {
         paragraph.lineBreakMode = .byTruncatingTail
         var attrs = titleAttributes()
         attrs[.paragraphStyle] = paragraph
-        let start = x + Self.imageSize + 6
+        let start = x + Self.imageSize + 9
         let height = (title as NSString).size(withAttributes: attrs).height
         (title as NSString).draw(in: NSRect(x: start, y: bounds.midY - height / 2,
                                           width: max(0, bounds.width - start - x), height: height),

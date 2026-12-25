@@ -136,50 +136,66 @@ public final class WelcomeWindow: NSWindow {
                    styleMask: [.titled, .closable], backing: .buffered, defer: false)
         isReleasedWhenClosed = false
         title = String(localized: "Welcome to ClipMouse")
+        titleVisibility = .hidden
+        titlebarAppearsTransparent = true
         let stack = NSStackView()
+        let width: CGFloat = 446
         stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 14
-        stack.edgeInsets = NSEdgeInsets(top: 18, left: 28, bottom: 24, right: 28)
+        stack.alignment = .centerX
+        stack.spacing = 12
+        stack.edgeInsets = NSEdgeInsets(top: 0, left: 32, bottom: 26, right: 32)
         let icon = NSImageView(image: NSApp.applicationIconImage)
         icon.imageScaling = .scaleProportionallyUpOrDown
-        icon.widthAnchor.constraint(equalToConstant: 64).isActive = true
-        icon.heightAnchor.constraint(equalToConstant: 64).isActive = true
+        icon.widthAnchor.constraint(equalToConstant: 80).isActive = true
+        icon.heightAnchor.constraint(equalToConstant: 80).isActive = true
         icon.setAccessibilityHidden(true)
+        stack.addArrangedSubview(icon)
+        stack.addArrangedSubview(Interface.heading(title, size: 23))
         let intro = NSTextField(wrappingLabelWithString: String(localized: "onboarding.text"))
-        intro.font = .preferredFont(forTextStyle: .headline)
-        intro.widthAnchor.constraint(equalToConstant: 340).isActive = true
-        let header = NSStackView(views: [icon, intro])
-        header.spacing = 16
-        stack.addArrangedSubview(header)
-        func permission(_ title: String, _ detail: String, _ action: String, _ selector: Selector) {
-            let rule = NSBox()
-            rule.boxType = .separator
+        intro.alignment = .center
+        intro.widthAnchor.constraint(equalToConstant: 376).isActive = true
+        stack.addArrangedSubview(intro)
+        stack.setCustomSpacing(22, after: intro)
+
+        func permission(_ title: String, _ detail: String, symbol: String, color: NSColor,
+                        help: String, selector: Selector) {
+            let rule = Interface.separator()
             stack.addArrangedSubview(rule)
-            rule.widthAnchor.constraint(equalToConstant: 420).isActive = true
-            let name = NSTextField(labelWithString: title)
-            name.font = .preferredFont(forTextStyle: .headline)
-            let button = NSButton(title: action, target: self, action: selector)
-            let row = NSStackView(views: [name, NSView(), button])
-            stack.addArrangedSubview(row)
-            row.widthAnchor.constraint(equalToConstant: 420).isActive = true
-            stack.setCustomSpacing(6, after: row)
+            rule.widthAnchor.constraint(equalToConstant: width).isActive = true
+            let glyph = Interface.symbol(symbol, color: color, size: 22)
+            glyph.widthAnchor.constraint(equalToConstant: 32).isActive = true
             let info = NSTextField(wrappingLabelWithString: detail)
+            info.font = .preferredFont(forTextStyle: .callout)
             info.textColor = .secondaryLabelColor
-            stack.addArrangedSubview(info)
-            info.widthAnchor.constraint(equalToConstant: 420).isActive = true
+            info.widthAnchor.constraint(equalToConstant: 272).isActive = true
+            let labels = NSStackView(views: [Interface.heading(title, size: 14), info])
+            labels.orientation = .vertical
+            labels.alignment = .leading
+            labels.spacing = 4
+            let button = NSButton(title: String(localized: "welcome.open"), target: self, action: selector)
+            button.setAccessibilityLabel(help)
+            button.toolTip = help
+            let row = NSStackView(views: [glyph, labels, NSView(), button])
+            row.spacing = 10
+            row.alignment = .centerY
+            stack.addArrangedSubview(row)
+            row.widthAnchor.constraint(equalToConstant: width).isActive = true
         }
         permission(String(localized: "welcome.clipboard"), String(localized: "welcome.history"),
-                   String(localized: "Open Privacy Settings…"), #selector(clipboardSettings))
+                   symbol: "clipboard", color: .systemBlue, help: String(localized: "Open Privacy Settings…"),
+                   selector: #selector(clipboardSettings))
         permission(String(localized: "welcome.ax"), String(localized: "welcome.optional"),
-                   String(localized: "Open Settings"), #selector(accessSettings))
-        let done = NSButton(title: String(localized: "OK"), target: self, action: #selector(performClose(_:)))
+                   symbol: "accessibility", color: .systemIndigo, help: String(localized: "Open Settings"),
+                   selector: #selector(accessSettings))
+        let done = NSButton(title: String(localized: "welcome.done"), target: self, action: #selector(performClose(_:)))
+        done.controlSize = .large
         done.keyEquivalent = "\r"
-        let footer = NSStackView(views: [NSView(), done])
-        stack.addArrangedSubview(footer)
-        footer.widthAnchor.constraint(equalToConstant: 420).isActive = true
+        done.widthAnchor.constraint(equalToConstant: 142).isActive = true
+        if let last = stack.arrangedSubviews.last { stack.setCustomSpacing(24, after: last) }
+        stack.addArrangedSubview(done)
         contentView = stack
-        setContentSize(stack.fittingSize)
+        let margins = stack.edgeInsets
+        setContentSize(NSSize(width: width + margins.left + margins.right, height: stack.fittingSize.height))
     }
 
     @objc private func clipboardSettings() { Permissions.openClipboardPrivacySettings() }

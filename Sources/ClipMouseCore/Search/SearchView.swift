@@ -109,6 +109,8 @@ public final class SearchController: NSObject, NSTableViewDataSource, NSTableVie
 
     private func windowDidBecomeKey() {
         searchField.stringValue = ""
+        actionButton.isEnabled = false
+        scope.stringValue = ""
         panel.makeFirstResponder(searchField)
         Task { @MainActor in await reload() }
     }
@@ -143,7 +145,8 @@ public final class SearchController: NSObject, NSTableViewDataSource, NSTableVie
         field.placeholderString = String(localized: "Search clipboard history")
         field.controlSize = .large
         field.setContentCompressionResistancePriority(.init(1), for: .horizontal)
-        field.font = .systemFont(ofSize: 16)
+        field.font = .systemFont(ofSize: 17)
+        field.sendsSearchStringImmediately = true
         field.setAccessibilityLabel(String(localized: "search.title"))
         field.delegate = self
         self.searchField = field
@@ -159,7 +162,7 @@ public final class SearchController: NSObject, NSTableViewDataSource, NSTableVie
         table.delegate = self
         table.dataSource = self
         table.usesAlternatingRowBackgroundColors = false
-        table.rowHeight = 50
+        table.rowHeight = 56
         table.setAccessibilityLabel(String(localized: "History"))
         table.doubleAction = #selector(chooseRow)
         table.target = self
@@ -185,12 +188,23 @@ public final class SearchController: NSObject, NSTableViewDataSource, NSTableVie
         let root = NSView(frame: panel.contentView!.bounds)
         let keys = NSTextField(labelWithString: String(localized: "search.keys"))
         keys.textColor = .secondaryLabelColor
-        keys.font = .preferredFont(forTextStyle: .callout)
-        actionLabel.font = .systemFont(ofSize: 12, weight: .semibold)
-        let footer = NSStackView(views: [keys, NSView(), actionLabel])
+        keys.font = .systemFont(ofSize: 12, weight: .medium)
+        actionButton.target = self
+        actionButton.action = #selector(chooseRow)
+        actionButton.image = NSImage(systemSymbolName: "return", accessibilityDescription: nil)
+        actionButton.imagePosition = .imageTrailing
+        actionButton.bezelStyle = .rounded
+        actionButton.controlSize = .regular
+        actionButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+        let footer = NSStackView(views: [keys, NSView(), actionButton])
         footer.spacing = 4
-        footer.translatesAutoresizingMaskIntoConstraints = false
-        root.addSubview(footer)
+        let rule = Interface.separator()
+        for view in [footer, rule, scope] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            root.addSubview(view)
+        }
+        scope.textColor = .secondaryLabelColor
+        scope.font = .systemFont(ofSize: 12, weight: .semibold)
         root.addSubview(emptyIcon)
         emptyIcon.translatesAutoresizingMaskIntoConstraints = false
         emptyIcon.contentTintColor = .secondaryLabelColor
@@ -204,15 +218,20 @@ public final class SearchController: NSObject, NSTableViewDataSource, NSTableVie
         root.addSubview(scroll)
         root.addSubview(empty)
         NSLayoutConstraint.activate([
-            field.topAnchor.constraint(equalTo: root.topAnchor, constant: 14),
-            field.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 12),
-            field.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -12),
-            scroll.topAnchor.constraint(equalTo: field.bottomAnchor, constant: 8),
+            field.topAnchor.constraint(equalTo: root.topAnchor, constant: 6),
+            field.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 16),
+            field.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -16),
+            scope.leadingAnchor.constraint(equalTo: field.leadingAnchor, constant: 4),
+            scope.topAnchor.constraint(equalTo: field.bottomAnchor, constant: 14),
+            scroll.topAnchor.constraint(equalTo: scope.bottomAnchor, constant: 6),
             scroll.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            footer.topAnchor.constraint(equalTo: scroll.bottomAnchor, constant: 10),
-            footer.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 18),
-            footer.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -18),
+            rule.topAnchor.constraint(equalTo: scroll.bottomAnchor),
+            rule.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            rule.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            footer.topAnchor.constraint(equalTo: rule.bottomAnchor, constant: 10),
+            footer.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 16),
+            footer.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -16),
             footer.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -12),
             empty.widthAnchor.constraint(equalTo: scroll.widthAnchor, constant: -48),
             empty.centerXAnchor.constraint(equalTo: scroll.centerXAnchor),
@@ -228,7 +247,8 @@ public final class SearchController: NSObject, NSTableViewDataSource, NSTableVie
 
     private var emptyLabel: NSTextField!
     private let emptyIcon = NSImageView()
-    private let actionLabel = NSTextField(labelWithString: "")
+    private let scope = NSTextField(labelWithString: "")
+    private let actionButton = NSButton()
 
     private func updateEmptyState() {
         emptyLabel.isHidden = !filtered.isEmpty
@@ -236,8 +256,11 @@ public final class SearchController: NSObject, NSTableViewDataSource, NSTableVie
         emptyIcon.isHidden = emptyLabel.isHidden
         emptyIcon.image = NSImage(systemSymbolName: loadingFailed ? "exclamationmark.triangle" :
                                     (recent ? "clipboard" : "magnifyingglass"), accessibilityDescription: nil)
-        actionLabel.stringValue = prefs.pasteAutoAfterSelect ? String(localized: "search.paste") : String(localized: "search.copy")
-        actionLabel.isHidden = filtered.isEmpty
+        let heading = recent ? String(localized: "search.recent") : String(localized: "search.matches")
+        scope.stringValue = filtered.isEmpty ? "" : String(format: heading, filtered.count)
+        actionButton.title = prefs.pasteAutoAfterSelect ? String(localized: "search.paste") : String(localized: "search.copy")
+        actionButton.isEnabled = !filtered.isEmpty && tableView.selectedRow >= 0
+        emptyIcon.contentTintColor = loadingFailed ? .systemOrange : .secondaryLabelColor
         emptyLabel.stringValue = loadingFailed ? String(localized: "history.failed") : recent
             ? String(localized: "No clips yet") : String(localized: "Nothing found")
     }
@@ -259,10 +282,15 @@ public final class SearchController: NSObject, NSTableViewDataSource, NSTableVie
         select(index)
     }
 
+    public func tableViewSelectionDidChange(_ notification: Notification) {
+        actionButton.isEnabled = filtered.indices.contains(tableView.selectedRow)
+    }
+
     private func select(_ row: Int) {
         guard filtered.indices.contains(row) else { return }
         tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
         tableView.scrollRowToVisible(row)
+        actionButton.isEnabled = true
     }
 
     public func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
@@ -315,7 +343,13 @@ public final class SearchController: NSObject, NSTableViewDataSource, NSTableVie
         let cell = tableView.makeView(withIdentifier: id, owner: self) as? ResultCell ?? ResultCell()
         cell.identifier = id
         cell.toolTip = clip.sourceBundle
-        cell.imageView?.image = NSImage(systemSymbolName: clip.symbolName, accessibilityDescription: nil)
+        if let image = Interface.sourceIcon(clip) {
+            cell.imageView?.contentTintColor = nil
+            cell.imageView?.image = image
+        } else {
+            cell.imageView?.contentTintColor = .secondaryLabelColor
+            cell.imageView?.image = NSImage(systemSymbolName: clip.symbolName, accessibilityDescription: nil)
+        }
         cell.textField?.attributedStringValue = highlighted(label, query: clip.expiresAt == nil ? query : "",
             mode: clip.kind == .filenames ? .byTruncatingMiddle : .byTruncatingTail)
         cell.detail.attributedStringValue = highlighted(detailLine(clip), query: query)
@@ -344,7 +378,7 @@ public final class SearchController: NSObject, NSTableViewDataSource, NSTableVie
             let icon = NSImageView()
             imageView = icon
             icon.contentTintColor = .secondaryLabelColor
-            icon.imageScaling = .scaleProportionallyUpOrDown
+            icon.imageScaling = .scaleProportionallyDown
             let title = NSTextField(labelWithString: "")
             textField = title
             title.font = .systemFont(ofSize: 14, weight: .medium)
@@ -366,8 +400,8 @@ public final class SearchController: NSObject, NSTableViewDataSource, NSTableVie
             NSLayoutConstraint.activate([
                 icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
                 icon.centerYAnchor.constraint(equalTo: centerYAnchor),
-                icon.widthAnchor.constraint(equalToConstant: 20),
-                icon.heightAnchor.constraint(equalToConstant: 20),
+                icon.widthAnchor.constraint(equalToConstant: 32),
+                icon.heightAnchor.constraint(equalToConstant: 32),
                 title.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 12),
                 title.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
                 title.bottomAnchor.constraint(equalTo: centerYAnchor),
@@ -390,7 +424,7 @@ public final class SearchController: NSObject, NSTableViewDataSource, NSTableVie
         case .filenames: parts.append(String(localized: "clip.files"))
         default: parts.append(clip.kind.rawValue.uppercased())
         }
-        if let source = clip.sourceBundle { parts.append(appName(source)) }
+        if let source = clip.sourceBundle { parts.insert(appName(source), at: 0) }
         return parts.joined(separator: " · ")
     }
 

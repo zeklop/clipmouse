@@ -25,6 +25,9 @@ final class SnippetsTab: NSObject {
     private let emptyLabel = NSTextField(labelWithString: String(localized: "Add a category first."))
     private let noSnippetsLabel = NSTextField(labelWithString: String(localized: "No snippets yet"))
     private let listStack = NSStackView()
+    private let emptyIcon = Interface.symbol("text.quote", color: .secondaryLabelColor, size: 34)
+    private let editHint = NSTextField(labelWithString: String(localized: "snippet.edit.hint"))
+    private let countLabel = NSTextField(labelWithString: "")
     private let catAddButton = NSButton(title: String(localized: "folder.add"), target: nil, action: nil)
     private let catRemoveButton = NSButton(title: "−", target: nil, action: nil)
     private let snipAddButton = NSButton(title: String(localized: "+ Add"), target: nil, action: nil)
@@ -64,7 +67,8 @@ final class SnippetsTab: NSObject {
 
         root.translatesAutoresizingMaskIntoConstraints = false
         for label in [emptyLabel, noSnippetsLabel] {
-            label.textColor = .secondaryLabelColor
+            label.font = .preferredFont(forTextStyle: .headline)
+            label.textColor = .labelColor
             label.alignment = .center
             label.maximumNumberOfLines = 0
             label.lineBreakMode = .byWordWrapping
@@ -72,7 +76,7 @@ final class SnippetsTab: NSObject {
         }
         let catHeader = NSTextField(labelWithString: String(localized: "Categories"))
         for header in [catHeader, snippetsHeader, editorHeader] {
-            header.font = .preferredFont(forTextStyle: .title3)
+            header.font = .systemFont(ofSize: header === catHeader ? 14 : 20, weight: .semibold)
             header.usesSingleLineMode = true
             header.lineBreakMode = .byTruncatingTail
             header.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -91,9 +95,16 @@ final class SnippetsTab: NSObject {
         for (button, symbol) in [(catAddButton, "folder.badge.plus"), (catRemoveButton, "trash"),
                                  (snipAddButton, "plus"), (snipEditButton, "pencil"), (snipRemoveButton, "trash")] {
             button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
-            button.imagePosition = symbol == "trash" ? .imageOnly : .imageLeading
+            button.imagePosition = symbol == "trash" || symbol == "pencil" ? .imageOnly : .imageLeading
+            button.bezelStyle = .rounded
         }
         snipRemoveButton.toolTip = String(localized: "snippet.remove")
+        snipEditButton.toolTip = String(localized: "Edit…")
+        snipEditButton.setAccessibilityLabel(String(localized: "Edit Snippet"))
+        catAddButton.isBordered = false
+        catAddButton.contentTintColor = .controlAccentColor
+        catRemoveButton.isBordered = false
+        catRemoveButton.contentTintColor = .secondaryLabelColor
         let left = NSStackView()
         let right = NSStackView()
         for column in [left, right, listStack, editorStack] {
@@ -103,8 +114,19 @@ final class SnippetsTab: NSObject {
             column.translatesAutoresizingMaskIntoConstraints = false
         }
         let categoryTools = NSStackView(views: [catAddButton, NSView(), catRemoveButton])
-        let snippetTools = NSStackView(views: [snipAddButton, snipEditButton, NSView(), snipRemoveButton])
-        fill(left, with: [catHeader, catScroll, categoryTools])
+        countLabel.font = .monospacedDigitSystemFont(ofSize: 13, weight: .medium)
+        countLabel.textColor = .secondaryLabelColor
+        let heading = NSStackView(views: [snippetsHeader, countLabel, NSView(), snipAddButton])
+        heading.spacing = 8
+        snipAddButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+        let snippetTools = NSStackView(views: [editHint, NSView(), snipEditButton, snipRemoveButton])
+        editHint.font = .preferredFont(forTextStyle: .callout)
+        editHint.textColor = .secondaryLabelColor
+        let folderTitle = NSStackView(views: [catHeader, NSView()])
+        folderTitle.edgeInsets = NSEdgeInsets(top: 18, left: 18, bottom: 0, right: 12)
+        categoryTools.edgeInsets = NSEdgeInsets(top: 0, left: 14, bottom: 0, right: 14)
+        left.edgeInsets = NSEdgeInsets(top: 4, left: 0, bottom: 16, right: 0)
+        fill(left, with: [folderTitle, catScroll, categoryTools])
         let results = NSView()
         results.addSubview(snippetsScroll)
         snippetsScroll.translatesAutoresizingMaskIntoConstraints = false
@@ -114,30 +136,36 @@ final class SnippetsTab: NSObject {
             snippetsScroll.topAnchor.constraint(equalTo: results.topAnchor),
             snippetsScroll.bottomAnchor.constraint(equalTo: results.bottomAnchor)
         ])
+        results.addSubview(emptyIcon)
+        emptyIcon.translatesAutoresizingMaskIntoConstraints = false
+        emptyIcon.centerXAnchor.constraint(equalTo: results.centerXAnchor).isActive = true
+        emptyIcon.bottomAnchor.constraint(equalTo: results.centerYAnchor, constant: -4).isActive = true
         for label in [emptyLabel, noSnippetsLabel] {
             results.addSubview(label)
             label.translatesAutoresizingMaskIntoConstraints = false
-            label.centerYAnchor.constraint(equalTo: results.centerYAnchor).isActive = true
+            label.topAnchor.constraint(equalTo: results.centerYAnchor, constant: 12).isActive = true
             label.centerXAnchor.constraint(equalTo: results.centerXAnchor).isActive = true
             label.widthAnchor.constraint(equalTo: results.widthAnchor, constant: -36).isActive = true
         }
-        fill(listStack, with: [snippetsHeader, results, snippetTools])
+        fill(listStack, with: [heading, results, snippetTools])
+        listStack.setCustomSpacing(16, after: heading)
         buildEditor()
         fill(right, with: [listStack, editorStack])
-        let divider = NSBox()
-        divider.boxType = .separator
-        divider.translatesAutoresizingMaskIntoConstraints = false
-        for view in [left, divider, right] {
-            root.addSubview(view)
-            view.topAnchor.constraint(equalTo: root.topAnchor, constant: 18).isActive = true
-            view.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -18).isActive = true
-        }
+        let sidebar = NSGlassEffectView()
+        sidebar.cornerRadius = 20
+        sidebar.translatesAutoresizingMaskIntoConstraints = false
+        sidebar.contentView = left
+        root.addSubview(sidebar)
+        root.addSubview(right)
         NSLayoutConstraint.activate([
-            left.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 18),
-            left.widthAnchor.constraint(equalToConstant: 178),
-            divider.leadingAnchor.constraint(equalTo: left.trailingAnchor, constant: 16),
-            right.leadingAnchor.constraint(equalTo: divider.trailingAnchor, constant: 16),
-            right.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -18)
+            sidebar.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 12),
+            sidebar.widthAnchor.constraint(equalToConstant: 188),
+            sidebar.topAnchor.constraint(equalTo: root.topAnchor, constant: 12),
+            sidebar.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -12),
+            right.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: 24),
+            right.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -24),
+            right.topAnchor.constraint(equalTo: root.topAnchor, constant: 24),
+            right.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -20)
         ])
 
         catRemoveButton.setAccessibilityLabel(String(localized: "Delete the category and its snippets"))
@@ -173,9 +201,10 @@ final class SnippetsTab: NSObject {
     private func buildEditor() {
         editorStack.isHidden = true
         titleField.controlSize = .large
+        titleField.font = .systemFont(ofSize: 16, weight: .medium)
         titleField.setAccessibilityLabel(String(localized: "Title"))
         contentText.setAccessibilityLabel(String(localized: "Content"))
-        contentText.textContainerInset = NSSize(width: 8, height: 8)
+        contentText.textContainerInset = NSSize(width: 10, height: 14)
         insertPopup.setAccessibilityLabel(String(localized: "Insert placeholder…"))
         titleField.placeholderString = String(localized: "Title")
         titleField.translatesAutoresizingMaskIntoConstraints = false
@@ -185,7 +214,7 @@ final class SnippetsTab: NSObject {
         let contentCaption = caption(String(localized: "Content"))
 
         contentText.isRichText = false
-        contentText.font = .preferredFont(forTextStyle: .body)
+        contentText.font = .systemFont(ofSize: 14)
         contentText.isVerticallyResizable = true
         contentText.isHorizontallyResizable = false
         contentText.autoresizingMask = [.width]
@@ -193,7 +222,9 @@ final class SnippetsTab: NSObject {
         contentText.delegate = self
         contentScroll.documentView = contentText
         contentScroll.hasVerticalScroller = true
-        contentScroll.borderType = .bezelBorder
+        contentScroll.borderType = .noBorder
+        contentScroll.drawsBackground = false
+        contentText.drawsBackground = false
         contentScroll.translatesAutoresizingMaskIntoConstraints = false
         contentScroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 100).isActive = true
 
@@ -202,6 +233,11 @@ final class SnippetsTab: NSObject {
         for token in ["{clipboard}", "{uuid}", "{date:HH:mm}", "{date:yyyy-MM-dd}",
                       "{date:dd.MM.yyyy}", "{date:yyyy-MM-dd HH:mm}"] {
             insertPopup.addItem(withTitle: token)
+        }
+        insertPopup.controlSize = .regular
+        insertPopup.item(at: 0)?.image = NSImage(systemSymbolName: "curlybraces", accessibilityDescription: nil)
+        for (index, symbol) in ["clipboard", "number", "clock", "calendar", "calendar", "calendar.badge.clock"].enumerated() {
+            insertPopup.item(at: index + 1)?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
         }
         insertPopup.target = self
         insertPopup.action = #selector(insertPlaceholder(_:))
@@ -219,7 +255,22 @@ final class SnippetsTab: NSObject {
         let notice = caption(String(localized: "snippet.storage"))
         notice.maximumNumberOfLines = 0
         notice.lineBreakMode = .byWordWrapping
-        fill(editorStack, with: [editorHeader, titleCaption, titleField, tools, contentScroll, notice, buttons])
+        let paper = NSBox()
+        paper.titlePosition = .noTitle
+        paper.contentViewMargins = NSSize(width: 0, height: 0)
+        if let page = paper.contentView {
+            page.addSubview(contentScroll)
+            NSLayoutConstraint.activate([
+                contentScroll.topAnchor.constraint(equalTo: page.topAnchor, constant: 4),
+                contentScroll.bottomAnchor.constraint(equalTo: page.bottomAnchor, constant: -4),
+                contentScroll.leadingAnchor.constraint(equalTo: page.leadingAnchor, constant: 4),
+                contentScroll.trailingAnchor.constraint(equalTo: page.trailingAnchor, constant: -4)
+            ])
+        }
+        paper.heightAnchor.constraint(greaterThanOrEqualToConstant: 110).isActive = true
+        fill(editorStack, with: [editorHeader, titleCaption, titleField, tools, paper, notice, buttons])
+        editorStack.setCustomSpacing(6, after: titleCaption)
+        editorStack.setCustomSpacing(6, after: tools)
     }
 
     private func caption(_ text: String) -> NSTextField {
@@ -373,7 +424,7 @@ final class SnippetsTab: NSObject {
         catCol.resizingMask = .autoresizingMask
         categoriesTable.addTableColumn(catCol)
         categoriesTable.headerView = nil
-        categoriesTable.rowHeight = 34
+        categoriesTable.rowHeight = 36
         categoriesTable.setAccessibilityLabel(String(localized: "Categories"))
         snippetsTable.setAccessibilityLabel(String(localized: "Snippets"))
         for table in [categoriesTable, snippetsTable] {
@@ -388,7 +439,7 @@ final class SnippetsTab: NSObject {
         titleCol.resizingMask = .autoresizingMask
         snippetsTable.headerView = nil
         snippetsTable.addTableColumn(titleCol)
-        snippetsTable.rowHeight = 50
+        snippetsTable.rowHeight = 60
         snippetsTable.delegate = self
         snippetsTable.dataSource = self
         snippetsTable.target = self
@@ -401,14 +452,17 @@ final class SnippetsTab: NSObject {
     /// если прошлого выделения нет — выделяет первую категорию
     /// (ревизия 18: правая колонка не пустует при входе).
     func reload() async {
-        let previous = selectedFolder()?.id
+        let loaded: [SnippetStore.Folder]
         do {
-            self.folders = try await store.folders()
+            loaded = try await store.folders()
         } catch {
             Log.store.error("folders: \(error.localizedDescription, privacy: .public)")
-            self.folders = []
+            loaded = []
             Toast.show(String(localized: "snippets.failed"))
         }
+        // За время чтения пользователь мог выбрать другую папку.
+        let previous = selectedFolder()?.id
+        folders = loaded
         self.categoriesTable.reloadData()
         if let previous, let idx = self.folders.firstIndex(where: { $0.id == previous }) {
             self.categoriesTable.selectRowIndexes(IndexSet(integer: idx), byExtendingSelection: false)
@@ -460,6 +514,11 @@ final class SnippetsTab: NSObject {
         catAddButton.isEnabled = categoriesTable.isEnabled
         let hasFolders = selectedFolder() != nil
         let hasSnippets = !snippets.isEmpty
+        editHint.isHidden = !hasSnippets
+        emptyIcon.isHidden = hasFolders && hasSnippets
+        emptyIcon.image = NSImage(systemSymbolName: hasFolders ? "text.quote" : "folder.badge.plus", accessibilityDescription: nil)
+        countLabel.stringValue = "(\(snippets.count))"
+        countLabel.isHidden = !hasFolders
         emptyLabel.isHidden = hasFolders
         // ревизия 19: пустое состояние «категория есть, сниппетов нет»
         noSnippetsLabel.isHidden = !(hasFolders && !hasSnippets)
@@ -548,7 +607,20 @@ extension SnippetsTab: NSTableViewDataSource, NSTableViewDelegate {
         let cell = NSTableCellView()
         let title = NSTextField(labelWithString: snippet.title)
         title.font = .preferredFont(forTextStyle: .headline)
-        let preview = NSTextField(labelWithString: ClipboardIO.normalizedPreview(snippet.content))
+        let summary = ClipboardIO.normalizedPreview(snippet.content)
+        let preview = NSTextField(labelWithString: summary)
+        let glyph: NSImageView
+        if summary.contains("{date:") {
+            glyph = Interface.symbol("calendar", color: .systemOrange)
+        } else if summary.contains("{clipboard}") {
+            glyph = Interface.symbol("clipboard", color: .systemBlue)
+        } else if summary.contains("{uuid}") {
+            glyph = Interface.symbol("number", color: .systemIndigo)
+        } else {
+            glyph = Interface.symbol("text.quote", color: .secondaryLabelColor)
+        }
+        glyph.translatesAutoresizingMaskIntoConstraints = false
+        cell.addSubview(glyph)
         preview.font = .preferredFont(forTextStyle: .callout)
         preview.textColor = .secondaryLabelColor
         cell.textField = title
@@ -565,7 +637,10 @@ extension SnippetsTab: NSTableViewDataSource, NSTableViewDelegate {
         fill(lines, with: [title, preview])
         cell.addSubview(lines)
         NSLayoutConstraint.activate([
-            lines.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 6),
+            glyph.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 4),
+            glyph.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+            glyph.widthAnchor.constraint(equalToConstant: 26),
+            lines.leadingAnchor.constraint(equalTo: glyph.trailingAnchor, constant: 12),
             lines.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -6),
             lines.centerYAnchor.constraint(equalTo: cell.centerYAnchor)
         ])
@@ -575,7 +650,7 @@ extension SnippetsTab: NSTableViewDataSource, NSTableViewDelegate {
     private func categoryCell(text: String) -> NSTableCellView {
         let cell = NSTableCellView()
         let field = NSTextField(labelWithString: text)
-        let icon = NSImageView(image: NSImage(systemSymbolName: "folder", accessibilityDescription: nil)!)
+        let icon = Interface.symbol("folder.fill", color: .systemBlue, size: 15)
         icon.translatesAutoresizingMaskIntoConstraints = false
         cell.addSubview(icon)
         field.font = .preferredFont(forTextStyle: .body)

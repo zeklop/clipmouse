@@ -2,9 +2,8 @@
 
 /* App lifecycle */
 "Welcome to ClipMouse" = "Welcome to ClipMouse";
-"onboarding.text" = "Click the scissors in the menu bar to open your history. Choose an item, then press ⌘V to paste it.";
+"onboarding.text" = "Click the scissors in the menu bar, choose an item, then press ⌘V to paste it.";
 "Open Privacy Settings…" = "Clipboard Settings…";
-"OK" = "OK";
 "ClipMouse failed to start" = "ClipMouse failed to start";
 
 /* Menu — History */
@@ -44,7 +43,7 @@
 "Remap off: no accessibility access" = "Set Up Middle Click…";
 
 /* Snippet dialogs */
-"Add a category first." = "Use the button on the left to create your first folder.";
+"Add a category first." = "Create a folder for your snippets";
 "New Category" = "New Folder";
 "Save" = "Save";
 "delete.category" = "Delete “%@”?";
@@ -52,7 +51,7 @@
 "Delete the category and its snippets" = "Delete folder and all its snippets";
 "Delete" = "Delete";
 "Cancel" = "Cancel";
-"Add Snippet" = "Add Snippet";
+"Add Snippet" = "New Snippet";
 "Edit Snippet" = "Edit Snippet";
 "Title" = "Title";
 "Content" = "Text";
@@ -82,8 +81,8 @@
 "Paste immediately after selecting (⌘V)" = "Paste automatically after selection";
 
 /* Settings — Awake */
-"Icon toggle duration" = "Right-click timer duration";
-"Turn off below battery % (5…100)" = "Turn off when battery drops to";
+"Icon toggle duration" = "Keep the display on after right-clicking the icon";
+"Turn off below battery % (5…100)" = "Turn off Awake when the battery drops to";
 
 /* Settings — Snippets tab */
 "Categories" = "Folders";
@@ -93,28 +92,28 @@
 "snippet.delete.confirm" = "Delete the snippet “%@”?";
 
 /* Settings — Security tab */
-"+ Add running app…" = "Choose a Running App…";
+"+ Add running app…" = "Add App…";
 "Remove from the list" = "Remove from the list";
 "security.blocked.header" = "Excluded Apps";
-"security.blocked.hint" = "ClipMouse skips new items from these apps. Items already in your history stay there.";
+"security.blocked.hint" = "ClipMouse skips anything you copy from these apps. Items already in your history stay there.";
 "security.secrets.header" = "Passwords and Tokens";
 "security.secrets.toggle" = "Hide and automatically delete likely passwords and tokens";
 "security.ttl" = "Delete after";
-"security.secrets.hint" = "ClipMouse may miss some passwords. When this setting is off, new items follow your regular history limits.";
+"security.secrets.hint" = "ClipMouse may miss some passwords. If you turn this off, regular history limits apply to new items.";
 
 /* Settings — About tab */
 "about.version" = "Version %@";
 "about.tagline" = "Clipboard history, snippets, and the Awake timer";
 "GitHub" = "GitHub";
 "MIT License" = "MIT License";
-"about.shortcuts.header" = "Default shortcuts";
-"about.shortcuts.history" = "Open history menu";
-"about.shortcuts.snippets" = "Open snippets menu";
+"about.shortcuts.header" = "Default Shortcuts";
+"about.shortcuts.history" = "Open history";
+"about.shortcuts.snippets" = "Open snippets";
 "about.shortcuts.awake" = "Toggle Awake";
-"about.shortcuts.plain" = "Use plain text";
-"about.shortcuts.posix" = "Use file paths";
-"about.shortcuts.saveSnippet" = "Open text in the snippet editor";
-"about.shortcuts.settings" = "Open settings from the menu";
+"about.shortcuts.plain" = "Plain text";
+"about.shortcuts.posix" = "File paths";
+"about.shortcuts.saveSnippet" = "Create a snippet from an item";
+"about.shortcuts.settings" = "Settings from the menu";
 
 /* Settings — Alerts */
 "Launch at Login failed" = "Launch at Login failed";
@@ -129,7 +128,7 @@
 "Accessibility permission is stale" = "Accessibility is off for ClipMouse";
 "permissions.stale.info" = "Turn on ClipMouse in Accessibility settings to use automatic paste and middle-button remapping. You can still paste with ⌘V.";
 "Request" = "Request Access";
-"Open Settings" = "Open System Settings…";
+"Open Settings" = "Accessibility Settings…";
 "Later" = "Later";
 
 /* Clip preview */
@@ -142,7 +141,7 @@
 "Save as Snippet…" = "Save as Snippet…";
 
 /* Snippets tab: category selected but empty */
-"No snippets yet" = "No snippets in this folder yet.";
+"No snippets yet" = "No snippets in this folder";
 "database.start.failed" = "Couldn’t open the history and snippets database. Check disk space and access, then reopen ClipMouse. The database was not replaced.";
 "clear.failed" = "History changed or the backup failed. Nothing was deleted. Try again.";
 "paste.unavailable" = "Item unavailable in this format";
@@ -168,14 +167,14 @@
 "clip.paste" = "Try to paste into the active app";
 "snippet.busy" = "Saving a snippet. Try again in a moment.";
 "settings.behavior" = "Startup and Controls";
-"settings.paste.hint" = "When off, ClipMouse copies the item. Press ⌘V to paste it.";
-"settings.awake" = "Awake — Keep the Display On";
+"settings.paste.hint" = "When off, press ⌘V to paste the selected item.";
+"settings.awake" = "Awake";
 "unit.items" = "items";
 "unit.days" = "days";
 "unit.minutes" = "min";
 "security.none" = "No excluded apps";
 "history.warning" = "Older items outside the new limit will be permanently deleted.";
-"folder.add" = "Folder";
+"folder.add" = "New Folder";
 "folder.new" = "New Folder";
 "snippet.storage" = "Snippets stay on this Mac until you delete them.";
 "snippet.keep" = "Keep Editing";
@@ -183,16 +182,21 @@
 "snippet.open" = "Open Editor";
 "awake.off" = "Off";
 "status.hint" = "ClipMouse · Right-click or ⌥-click to start Awake";
-"search.title" = "Search History";
-"search.copy" = "↩  Copy";
-"search.paste" = "↩  Paste";
-"search.keys" = "↑↓  Select    ⌥↩  Text    ⌘↩  Path";
+"search.title" = "Clipboard History";
+"search.copy" = "Copy";
+"search.paste" = "Paste";
+"search.keys" = "↑↓     ⌥↩ Text    ⌘↩ Path";
 "paste.busy" = "Wait for the current paste to finish";
 "paste.missing" = "This item is no longer available";
 "welcome.clipboard" = "Clipboard";
-"welcome.history" = "Allow ClipMouse to read the clipboard to keep a local history. Choose “Always Allow” in privacy settings.";
+"welcome.history" = "To keep a local history, choose “Always Allow” in Clipboard settings.";
 "welcome.ax" = "Accessibility";
-"welcome.optional" = "Enable this for automatic paste and middle-button remapping. You can do this later.";
+"welcome.optional" = "For automatic paste and middle-button remapping. You can enable this later.";
 "snippets.failed" = "Couldn’t load snippets";
 "history.menu.failed" = "Couldn’t load history";
 "paste.changed" = "Clipboard changed. Automatic paste canceled.";
+"search.recent" = "Recent · %d";
+"search.matches" = "Results · %d";
+"welcome.open" = "Set Up…";
+"welcome.done" = "Done";
+"snippet.edit.hint" = "Double-click a snippet to edit it";

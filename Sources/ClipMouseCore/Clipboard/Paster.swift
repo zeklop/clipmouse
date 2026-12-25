@@ -151,7 +151,7 @@ enum Toast {
     static func makePanel(_ text: String) -> NSPanel {
         let label = NSTextField(wrappingLabelWithString: text)
         label.font = .preferredFont(forTextStyle: .headline)
-        let icon = NSImageView(image: NSImage(systemSymbolName: "info.circle", accessibilityDescription: nil)!)
+        let icon = Interface.symbol("info.circle.fill", color: .controlAccentColor, size: 18)
         let body = NSStackView(views: [icon, label])
         body.edgeInsets = NSEdgeInsets(top: 14, left: 18, bottom: 14, right: 18)
         label.widthAnchor.constraint(lessThanOrEqualToConstant: 380).isActive = true

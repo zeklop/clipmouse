@@ -11,9 +11,9 @@ final class AwakeRowView: NSView {
     var remainingLabel: String? {
         didSet { if remainingLabel != oldValue { syncControls() } }
     }
-    /// Клик по часовой пилюле, включая активную (перезапуск на ту же длительность)
+    /// Повторный выбор того же интервала перезапускает таймер.
     var onPick: (@MainActor (Int) -> Void)?
-    /// Клик по стоп-пилюле
+    /// Остановка таймера.
     var onStop: (@MainActor () -> Void)?
     /// Клик по свободной части строки — дефолтная длительность
     var onLabel: (@MainActor () -> Void)?
@@ -29,15 +29,21 @@ final class AwakeRowView: NSView {
         super.init(frame: .zero)
         title.font = .systemFont(ofSize: 13, weight: .semibold)
         countdown.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
-        stop.image = NSImage(systemSymbolName: "stop.fill", accessibilityDescription: nil)
         stop.imagePosition = .imageOnly
         stop.toolTip = String(localized: "awake.ax.stop")
-        for seconds in hourSteps {
-            let button = NSButton(title: pillTitle(seconds), target: nil, action: nil)
-            button.setButtonType(.pushOnPushOff)
-            timers.append(button)
+        countdown.textColor = .secondaryLabelColor
+        cup.symbolConfiguration = .init(pointSize: 18, weight: .medium)
+        stop.isBordered = false
+        stop.contentTintColor = .labelColor
+        stop.image = NSImage(systemSymbolName: "stop.circle.fill", accessibilityDescription: nil)
+        stop.symbolConfiguration = .init(pointSize: 20, weight: .medium)
+        timers.segmentCount = hourSteps.count
+        timers.trackingMode = .selectOne
+        timers.segmentDistribution = .fillEqually
+        for (i, seconds) in hourSteps.enumerated() {
+            timers.setLabel(pillTitle(seconds), forSegment: i)
         }
-        for view in [cup, title, countdown, stop] + timers {
+        for view in [cup, title, countdown, stop, timers] {
             view.setAccessibilityHidden(true)
             addSubview(view)
         }
@@ -58,7 +64,7 @@ final class AwakeRowView: NSView {
     private let countdown = NSTextField(labelWithString: "")
     private let cup = NSImageView()
     private let stop = NSButton()
-    private var timers: [NSButton] = []
+    private let timers = NSSegmentedControl()
 
     private func syncControls() {
         cup.image = NSImage(systemSymbolName: isActive ? "cup.and.saucer.fill" : "cup.and.saucer",
@@ -66,9 +72,7 @@ final class AwakeRowView: NSView {
         cup.contentTintColor = isActive ? .systemOrange : .secondaryLabelColor
         countdown.stringValue = isActive ? (remainingLabel ?? "∞") : String(localized: "awake.off")
         stop.isHidden = !isActive
-        for (seconds, button) in zip(hourSteps, timers) {
-            button.state = isActive && seconds == activeSeconds ? .on : .off
-        }
+        timers.selectedSegment = isActive ? (activeSeconds.flatMap { hourSteps.firstIndex(of: $0) } ?? -1) : -1
         needsLayout = true
     }
 
@@ -77,25 +81,29 @@ final class AwakeRowView: NSView {
     }
 
     override var intrinsicContentSize: NSSize {
-        NSSize(width: 188 + 46 * CGFloat(hourSteps.count), height: 44)
+        NSSize(width: 146 + 44 * CGFloat(hourSteps.count), height: 56)
+    }
+
+    private var timerFrame: NSRect {
+        NSRect(x: 132, y: 13, width: bounds.width - 146, height: 30)
     }
 
     private func pillRects() -> (hours: [(seconds: Int, rect: NSRect)], stop: NSRect?) {
-        let start = bounds.width - 12 - 46 * CGFloat(hourSteps.count)
+        let bar = timerFrame
+        let width = bar.width / CGFloat(hourSteps.count)
         let hours = hourSteps.enumerated().map { index, seconds in
-            (seconds, NSRect(x: start + CGFloat(index) * 46, y: 8, width: 44, height: 28))
+            (seconds, NSRect(x: bar.minX + CGFloat(index) * width, y: bar.minY, width: width, height: bar.height))
         }
-        return (hours, isActive ? NSRect(x: start - 40, y: 8, width: 34, height: 28) : nil)
+        return (hours, isActive ? NSRect(x: 96, y: 13, width: 30, height: 30) : nil)
     }
 
     override func layout() {
         super.layout()
-        cup.frame = NSRect(x: 14, y: 12, width: 20, height: 20)
-        title.frame = NSRect(x: 40, y: 13, width: 50, height: 18)
-        countdown.frame = NSRect(x: 94, y: 13, width: 42, height: 18)
-        let rects = pillRects()
-        stop.frame = rects.stop ?? .zero
-        for (button, step) in zip(timers, rects.hours) { button.frame = step.rect }
+        cup.frame = NSRect(x: 12, y: 14, width: 26, height: 28)
+        title.frame = NSRect(x: 44, y: 28, width: 52, height: 18)
+        countdown.frame = NSRect(x: 44, y: 10, width: 52, height: 18)
+        stop.frame = pillRects().stop ?? .zero
+        timers.frame = timerFrame
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
@@ -113,7 +121,7 @@ final class AwakeRowView: NSView {
             fireStop()
             return
         }
-        for (seconds, rect) in rects.hours where rect.insetBy(dx: -1, dy: -4).contains(p) {
+        for (seconds, rect) in rects.hours where rect.insetBy(dx: 0, dy: -4).contains(p) {
             firePick(seconds)
             return
         }

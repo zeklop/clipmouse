@@ -115,7 +115,7 @@ public final class SettingsWindowController: NSObject, NSToolbarDelegate {
         tabView.addTabViewItem(about)
 
         self.tabView = tabView
-        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 660, height: 556),
+        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 660, height: 506),
                          styleMask: [.titled, .closable], backing: .buffered, defer: false)
         w.isReleasedWhenClosed = false
         w.contentView = tabView
@@ -148,6 +148,7 @@ public final class SettingsWindowController: NSObject, NSToolbarDelegate {
         let item = NSToolbarItem(itemIdentifier: id)
         item.label = tabView?.tabViewItems.first { $0.identifier as? String == tab.rawValue }?.label ?? ""
         item.image = NSImage(systemSymbolName: tab.symbol, accessibilityDescription: item.label)
+        item.isBordered = false
         item.target = self
         item.action = #selector(changePane)
         return item
@@ -195,7 +196,7 @@ public final class SettingsWindowController: NSObject, NSToolbarDelegate {
         stack.orientation = .vertical
         stack.alignment = alignment
         stack.spacing = 10
-        stack.edgeInsets = NSEdgeInsets(top: 18, left: 28, bottom: 20, right: 28)
+        stack.edgeInsets = NSEdgeInsets(top: 22, left: 32, bottom: 22, right: 32)
         stack.translatesAutoresizingMaskIntoConstraints = false
         let document = FlippedDoc()
         document.translatesAutoresizingMaskIntoConstraints = false
@@ -216,35 +217,34 @@ public final class SettingsWindowController: NSObject, NSToolbarDelegate {
         return (scroll, stack, document)
     }
 
-    private func group(_ title: String, symbol: String, rows: [NSView], in stack: NSStackView) {
-        let header = NSTextField(labelWithString: title)
-        header.font = .preferredFont(forTextStyle: .headline)
-        let icon = NSImageView()
-        icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
-        icon.contentTintColor = .secondaryLabelColor
-        let heading = NSStackView(views: [icon, header])
-        stack.addArrangedSubview(heading)
-        let box = NSBox()
-        box.titlePosition = .noTitle
-        box.contentViewMargins = NSSize(width: 14, height: 8)
+    private func group(_ title: String, symbol: String, color: NSColor,
+                       action: NSButton? = nil, rows: [NSView], in stack: NSStackView) {
+        func append(_ view: NSView) {
+            stack.addArrangedSubview(view)
+            view.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -64).isActive = true
+        }
+        if !stack.arrangedSubviews.isEmpty {
+            let rule = Interface.separator()
+            append(rule)
+            stack.setCustomSpacing(16, after: rule)
+        }
+        let icon = Interface.symbol(symbol, color: color)
+        icon.widthAnchor.constraint(equalToConstant: 26).isActive = true
+        let heading = NSStackView(views: [icon, Interface.heading(title), NSView()])
+        heading.alignment = .centerY
+        if let action { heading.addArrangedSubview(action) }
+        append(heading)
         let body = NSStackView()
         body.orientation = .vertical
         body.alignment = .leading
-        body.spacing = 6
-        box.contentView = body
+        body.spacing = 10
+        body.edgeInsets = NSEdgeInsets(top: 0, left: 34, bottom: 0, right: 0)
+        append(body)
         for row in rows {
-            if !body.arrangedSubviews.isEmpty {
-                let rule = NSBox()
-                rule.boxType = .separator
-                body.addArrangedSubview(rule)
-                rule.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true
-            }
             body.addArrangedSubview(row)
-            row.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true
+            row.widthAnchor.constraint(equalTo: body.widthAnchor, constant: -34).isActive = true
         }
-        stack.addArrangedSubview(box)
-        box.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -56).isActive = true
-        stack.setCustomSpacing(18, after: box)
+        stack.setCustomSpacing(18, after: body)
     }
 
     private func hint(_ text: String) -> NSTextField {
@@ -256,23 +256,30 @@ public final class SettingsWindowController: NSObject, NSToolbarDelegate {
 
     private func row(_ caption: String, _ control: NSControl, detail: String? = nil,
                      range: String? = nil, unit: String? = nil) -> NSStackView {
-        let title = NSTextField(labelWithString: caption)
+        let title = NSTextField(wrappingLabelWithString: caption)
         let labels = NSStackView(views: [title])
         labels.orientation = .vertical
         labels.alignment = .leading
         labels.spacing = 2
         if let detail { labels.addArrangedSubview(hint(detail)) }
-        let line = NSStackView(views: [labels, NSView()])
+        let line = NSStackView(views: [labels])
+        labels.setContentHuggingPriority(.init(1), for: .horizontal)
+        line.addArrangedSubview(NSView())
         line.spacing = 10
         line.alignment = .centerY
         line.heightAnchor.constraint(greaterThanOrEqualToConstant: 26).isActive = true
-        if let range { line.addArrangedSubview(hint(range)) }
+        if let range {
+            let limits = NSTextField(labelWithString: range)
+            limits.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+            limits.textColor = .secondaryLabelColor
+            line.addArrangedSubview(limits)
+        }
         line.addArrangedSubview(control)
         control.setAccessibilityLabel([caption, unit].compactMap { $0 }.joined(separator: ", "))
         control.setAccessibilityHelp(detail ?? range)
         if let unit {
             let suffix = NSTextField(labelWithString: unit)
-            suffix.widthAnchor.constraint(equalToConstant: 52).isActive = true
+            suffix.widthAnchor.constraint(equalToConstant: 36).isActive = true
             line.addArrangedSubview(suffix)
         }
         return line
@@ -299,7 +306,7 @@ public final class SettingsWindowController: NSObject, NSToolbarDelegate {
         loginSwitch = toggle(#selector(toggleLogin))
         mouseSwitch = toggle(#selector(toggleMouse))
         autoPasteSwitch = toggle(#selector(toggleAutoPaste))
-        group(String(localized: "settings.behavior"), symbol: "cursorarrow.click", rows: [
+        group(String(localized: "settings.behavior"), symbol: "cursorarrow.click", color: .systemIndigo, rows: [
             row(String(localized: "Launch at Login"), loginSwitch),
             row(String(localized: "Middle mouse button → right ⌘"), mouseSwitch),
             row(String(localized: "Paste immediately after selecting (⌘V)"), autoPasteSwitch,
@@ -314,12 +321,11 @@ public final class SettingsWindowController: NSObject, NSToolbarDelegate {
         clear.hasDestructiveAction = true
         clear.image = NSImage(systemSymbolName: "trash", accessibilityDescription: nil)
         clear.imagePosition = .imageLeading
-        group(String(localized: "History"), symbol: "clock.arrow.circlepath", rows: [
+        group(String(localized: "History"), symbol: "clock.arrow.circlepath", color: .systemBlue, action: clear, rows: [
             row(String(localized: "Keep last (10…500)"), keepLastField, range: "10–500", unit: String(localized: "unit.items")),
             row(String(localized: "Delete after days (1…365)"), expireDaysField, range: "1–365",
                 unit: String(localized: "unit.days")),
-            row(String(localized: "Show in menu (5…30)"), inlineCountField, range: "5–30", unit: String(localized: "unit.items")),
-            NSStackView(views: [NSView(), clear])
+            row(String(localized: "Show in menu (5…30)"), inlineCountField, range: "5–30", unit: String(localized: "unit.items"))
         ], in: stack)
 
         durationPopup = NSPopUpButton()
@@ -327,7 +333,7 @@ public final class SettingsWindowController: NSObject, NSToolbarDelegate {
         durationPopup.target = self
         durationPopup.action = #selector(durationChanged)
         batteryField = numberField(value: prefs.awakeBatteryThreshold)
-        group(String(localized: "settings.awake"), symbol: "cup.and.saucer", rows: [
+        group(String(localized: "settings.awake"), symbol: "cup.and.saucer.fill", color: .systemOrange, rows: [
             row(String(localized: "Icon toggle duration"), durationPopup),
             row(String(localized: "Turn off below battery % (5…100)"), batteryField, range: "5–100", unit: "%")
         ], in: stack)
@@ -356,14 +362,13 @@ public final class SettingsWindowController: NSObject, NSToolbarDelegate {
                              action: #selector(addBlockedApp))
         addButton.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)
         addButton.imagePosition = .imageLeading
-        group(String(localized: "security.blocked.header"), symbol: "hand.raised", rows: [
-            hint(String(localized: "security.blocked.hint")), apps,
-            NSStackView(views: [addButton!, NSView()])
+        group(String(localized: "security.blocked.header"), symbol: "hand.raised.fill", color: .systemIndigo, action: addButton, rows: [
+            hint(String(localized: "security.blocked.hint")), apps
         ], in: stack)
 
         secretsSwitch = toggle(#selector(toggleSecrets))
         secretTTLField = numberField(value: prefs.secretTTLMinutes)
-        group(String(localized: "security.secrets.header"), symbol: "lock", rows: [
+        group(String(localized: "security.secrets.header"), symbol: "lock.shield.fill", color: .systemGreen, rows: [
             row(String(localized: "security.secrets.toggle"), secretsSwitch),
             row(String(localized: "security.ttl"), secretTTLField,
                 range: "5–1440", unit: String(localized: "unit.minutes")),
@@ -380,7 +385,7 @@ public final class SettingsWindowController: NSObject, NSToolbarDelegate {
         table.headerView = nil
         table.delegate = self
         table.dataSource = self
-        table.rowHeight = 34
+        table.rowHeight = 42
         table.style = .fullWidth
         return table
     }
@@ -388,43 +393,45 @@ public final class SettingsWindowController: NSObject, NSToolbarDelegate {
     // MARK: - Таб About
 
     private func buildAboutTab() -> NSView {
-        let (scroll, stack, _) = makeScrollStack()
+        let (scroll, stack, _) = makeScrollStack(alignment: .centerX)
+        stack.spacing = 8
         let icon = NSImageView(image: NSApp.applicationIconImage)
         icon.imageScaling = .scaleProportionallyUpOrDown
-        icon.widthAnchor.constraint(equalToConstant: 88).isActive = true
-        icon.heightAnchor.constraint(equalToConstant: 88).isActive = true
+        icon.widthAnchor.constraint(equalToConstant: 76).isActive = true
+        icon.heightAnchor.constraint(equalToConstant: 76).isActive = true
         icon.setAccessibilityHidden(true)
-        let name = NSTextField(labelWithString: String(localized: "ClipMouse"))
-        name.font = .preferredFont(forTextStyle: .title1)
+        stack.addArrangedSubview(icon)
+        stack.addArrangedSubview(Interface.heading(String(localized: "ClipMouse"), size: 26))
+        stack.addArrangedSubview(NSTextField(labelWithString: String(localized: "about.tagline")))
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
-        let info = NSStackView(views: [name, NSTextField(labelWithString: String(localized: "about.tagline")),
-            hint(String(format: String(localized: "about.version"), version) + " · " + String(localized: "MIT License"))])
-        info.orientation = .vertical
-        info.alignment = .leading
-        info.spacing = 4
         let github = NSButton(title: String(localized: "GitHub"), target: self, action: #selector(openRepo))
+        github.bezelStyle = .rounded
+        github.controlSize = .small
         github.image = NSImage(systemSymbolName: "arrow.up.right", accessibilityDescription: nil)
         github.imagePosition = .imageTrailing
-        let intro = NSStackView(views: [icon, info, NSView(), github])
-        intro.spacing = 16
-        stack.addArrangedSubview(intro)
-        intro.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -56).isActive = true
-        stack.setCustomSpacing(26, after: intro)
-        let pairs: [(sym: String, desc: String)] = [
-            ("⌘⇧V", String(localized: "about.shortcuts.history")),
-            ("⌘⇧B", String(localized: "about.shortcuts.snippets")),
-            (String(localized: "about.keys.awake"), String(localized: "about.shortcuts.awake")),
-            (String(localized: "about.keys.plain"), String(localized: "about.shortcuts.plain")),
-            (String(localized: "about.keys.posix"), String(localized: "about.shortcuts.posix")),
-            (String(localized: "about.keys.save"), String(localized: "about.shortcuts.saveSnippet")),
-            ("⌘,", String(localized: "about.shortcuts.settings"))
+        let info = NSStackView(views: [
+            hint(String(format: String(localized: "about.version"), version) + "  ·  " + String(localized: "MIT License")),
+            github
+        ])
+        stack.addArrangedSubview(info)
+        stack.setCustomSpacing(16, after: info)
+        let shortcuts: [(String, String, String)] = [
+            ("clock.arrow.circlepath", String(localized: "about.shortcuts.history"), "⇧⌘V"),
+            ("text.quote", String(localized: "about.shortcuts.snippets"), "⇧⌘B"),
+            ("gearshape", String(localized: "about.shortcuts.settings"), "⌘,"),
+            ("text.alignleft", String(localized: "about.shortcuts.plain"), String(localized: "about.keys.plain")),
+            ("folder", String(localized: "about.shortcuts.posix"), String(localized: "about.keys.posix")),
+            ("doc.badge.plus", String(localized: "about.shortcuts.saveSnippet"), String(localized: "about.keys.save")),
+            ("cup.and.saucer", String(localized: "about.shortcuts.awake"), String(localized: "about.keys.awake"))
         ]
-        let rows = pairs.map { pair in
-            let key = NSTextField(labelWithString: pair.sym)
-            key.font = .systemFont(ofSize: 13, weight: .medium)
-            return NSStackView(views: [NSTextField(labelWithString: pair.desc), NSView(), key])
+        let rows = shortcuts.map { symbol, description, shortcut in
+            let icon = Interface.symbol(symbol, color: .secondaryLabelColor, size: 13)
+            icon.widthAnchor.constraint(equalToConstant: 20).isActive = true
+            let row = NSStackView(views: [icon, NSTextField(labelWithString: description), NSView(), Interface.key(shortcut)])
+            row.alignment = .centerY
+            return row
         }
-        group(String(localized: "about.shortcuts.header"), symbol: "keyboard", rows: rows, in: stack)
+        group(String(localized: "about.shortcuts.header"), symbol: "keyboard", color: .systemIndigo, rows: rows, in: stack)
         return scroll
     }
 
@@ -454,7 +461,7 @@ public final class SettingsWindowController: NSObject, NSToolbarDelegate {
             if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) {
                 name = (url.lastPathComponent as NSString).deletingPathExtension
                 icon = NSWorkspace.shared.icon(forFile: url.path)
-                icon?.size = NSSize(width: 18, height: 18)
+                icon?.size = NSSize(width: 26, height: 26)
             }
             return (bundle, name, icon)
         }
@@ -660,8 +667,9 @@ extension SettingsWindowController: NSTableViewDataSource, NSTableViewDelegate {
         let entry = blockedData[row]
         let cell = NSTableCellView()
         let icon = NSImageView()
-        icon.image = entry.icon ?? NSImage(systemSymbolName: "app.dashed",
-                                           accessibilityDescription: nil)
+        icon.image = entry.icon ?? NSImage(systemSymbolName: "app.dashed", accessibilityDescription: nil)
+        icon.imageScaling = .scaleProportionallyUpOrDown
+        icon.contentTintColor = .secondaryLabelColor
         icon.translatesAutoresizingMaskIntoConstraints = false
         let label = NSTextField(labelWithString: entry.name)
         label.lineBreakMode = .byTruncatingTail
@@ -683,9 +691,9 @@ extension SettingsWindowController: NSTableViewDataSource, NSTableViewDelegate {
         NSLayoutConstraint.activate([
             icon.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 4),
             icon.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
-            icon.widthAnchor.constraint(equalToConstant: 18),
-            icon.heightAnchor.constraint(equalToConstant: 18),
-            label.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 6),
+            icon.widthAnchor.constraint(equalToConstant: 26),
+            icon.heightAnchor.constraint(equalToConstant: 26),
+            label.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 10),
             label.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
             label.trailingAnchor.constraint(lessThanOrEqualTo: remove.leadingAnchor, constant: -8),
             remove.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -4),
