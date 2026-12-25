@@ -43,6 +43,16 @@ final class SnippetsTab: NSObject {
     /// Состояние правой колонки: список сниппетов или редактор.
     private enum Mode { case list, add, edit(SnippetStore.Snippet) }
     private var mode: Mode = .list
+    private var saving = false {
+        didSet {
+            titleField.isEditable = !saving
+            contentText.isEditable = !saving
+            cancelButton.isEnabled = !saving
+            insertPopup.isEnabled = !saving
+            if case .add = mode { categoriesTable.isEnabled = !saving }
+            refreshSaveEnabled()
+        }
+    }
 
     init(store: SnippetStore) {
         self.store = store
@@ -254,6 +264,10 @@ final class SnippetsTab: NSObject {
     /// Вход в редактор извне: правый клик по клипу в меню/поиске —
     /// предзаполненное добавление в выбранную категорию.
     func beginAdd(title: String, content: String) {
+        guard !saving else {
+            Toast.show(String(localized: "snippet.busy"))
+            return
+        }
         if !editorStack.isHidden {
             let alert = NSAlert()
             alert.messageText = String(localized: "snippet.replace")
@@ -272,6 +286,8 @@ final class SnippetsTab: NSObject {
         categoriesTable.isEnabled = true
         switch new {
         case .list:
+            titleField.stringValue = ""
+            contentText.string = ""
             editorStack.isHidden = true
             listStack.isHidden = false
         case .add:
@@ -313,6 +329,7 @@ final class SnippetsTab: NSObject {
     /// Save активна только при непустых заголовке и контенте
     /// (для добавления — и при выбранной категории).
     private func refreshSaveEnabled() {
+        guard !saving else { saveButton.isEnabled = false; return }
         let titleOK = !titleField.stringValue.trimmingCharacters(in: .whitespaces).isEmpty
         let contentOK = !contentText.string.isEmpty
         switch mode {
@@ -338,10 +355,11 @@ final class SnippetsTab: NSObject {
         guard !title.isEmpty, !content.isEmpty else { return }
         let store = store
         guard saveButton.isEnabled else { return }
-        saveButton.isEnabled = false
+        saving = true
         let current = mode
         let destination = selectedFolder()
         Task { @MainActor [weak self] in
+            defer { self?.saving = false }
             do {
                 switch current {
                 case .add:
@@ -355,7 +373,6 @@ final class SnippetsTab: NSObject {
                 NotificationCenter.default.post(name: .snippetsDidChange, object: nil)
                 self?.setMode(.list)
             } catch {
-                self?.refreshSaveEnabled()
                 Toast.show(String(localized: "change.failed"))
                 Log.store.error("save snippet: \(error.localizedDescription, privacy: .public)")
             }
@@ -489,9 +506,9 @@ final class SnippetsTab: NSObject {
         alert.messageText = String(format: String(localized: "delete.category"), folder.title)
         alert.informativeText = String(format: String(localized: "delete.category.snippets"),
                                        snippets.count)
-        alert.addButton(withTitle: String(localized: "Delete"))
         alert.addButton(withTitle: String(localized: "Cancel"))
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        alert.addButton(withTitle: String(localized: "Delete"))
+        guard alert.runModal() == .alertSecondButtonReturn else { return }
         let store = store
         Task { @MainActor in
             do { try await store.deleteCategory(id: folder.id) }
@@ -507,9 +524,9 @@ final class SnippetsTab: NSObject {
         let alert = NSAlert()
         alert.messageText = String(format: String(localized: "snippet.delete.confirm"),
                                    snippet.title)
-        alert.addButton(withTitle: String(localized: "Delete"))
         alert.addButton(withTitle: String(localized: "Cancel"))
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        alert.addButton(withTitle: String(localized: "Delete"))
+        guard alert.runModal() == .alertSecondButtonReturn else { return }
         let store = store
         Task { @MainActor in
             do { try await store.deleteSnippet(id: snippet.id) }

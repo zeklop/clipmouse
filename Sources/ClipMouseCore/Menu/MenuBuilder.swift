@@ -88,10 +88,7 @@ public final class MenuBuilder: NSObject {
 
     // MARK: - Awake (§9 Фаза 5, §8.2, ревизия 20)
 
-    /// Один пункт на кастомном view (AwakeRowView): плашка, зона молнии,
-    /// пилюли 1–5 ч, метка остатка. Часовые длительности — пилюлями,
-    /// остальные — меню по клику на молнию. Пока меню открыто, остаток
-    /// тикает живьём (startAwakeTick).
+    /// Строка Awake с кнопками 1–5 ч и обратным отсчётом. Остальные интервалы в подменю.
     private weak var awakeRow: AwakeRowView?
     private weak var offItem: NSMenuItem?
 
@@ -341,9 +338,7 @@ public final class MenuBuilder: NSObject {
         Permissions.openAccessibilitySettings()
     }
 
-    /// Пункт истории на кастомном view (ClipItemView): NSMenu не даёт
-    /// контекстных действий, а view сам ловит клики — левый вставляет,
-    /// правый открывает диалог «сохранить как сниппет».
+    /// По левому клику копируем или вставляем. Правый клик доступен для текста.
     private func historyItem(for clip: Clip) -> NSMenuItem {
         var title = clip.displayTitle
         let cap = prefs.menuTitleLength
@@ -361,6 +356,9 @@ public final class MenuBuilder: NSObject {
         }
 
         let view = ClipItemView(title: title, image: image)
+        let action = prefs.pasteAutoAfterSelect ? String(localized: "clip.paste") : String(localized: "clip.copy")
+        view.setAccessibilityHelp(action)
+        view.toolTip = [action, item.toolTip].compactMap { $0 }.joined(separator: " · ")
         // NSMenu не автосайзит кастомные view — без явного фрейма пункт
         // схлопывается в ноль и не рисуется; ширина растягивается маской.
         view.frame = NSRect(origin: .zero, size: view.intrinsicContentSize)
@@ -430,6 +428,7 @@ public final class MenuBuilder: NSObject {
     @objc private func selectSnippet(_ sender: NSMenuItem) {
         let snippet = snippetsByFolder.flatMap(\.items).first { $0.id == Int64(sender.tag) }
         guard let snippet else { return }
+        let original = NSPasteboard.general.changeCount
         var clipboard: String?
         if snippet.content.contains("{clipboard}") {
             let pb = NSPasteboard.general
@@ -448,7 +447,8 @@ public final class MenuBuilder: NSObject {
         let target = pasteTarget
         Task { @MainActor in
             await Paster.paste(clip, mode: .rich, into: target,
-                               monitor: monitor, autoAfterSelect: prefs.pasteAutoAfterSelect)
+                               monitor: monitor, autoAfterSelect: prefs.pasteAutoAfterSelect,
+                               replacing: original)
         }
     }
 

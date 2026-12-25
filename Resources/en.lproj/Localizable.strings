@@ -61,7 +61,7 @@
 /* Search */
 "Search clipboard history" = "Search clipboard history";
 "No clips" = "No clips";
-"No clips yet" = "No clips yet";
+"No clips yet" = "Copy text in Notes to get started.";
 "Nothing found" = "Nothing found";
 "never.save.from" = "Never save from \"%@\"";
 "temporary.label" = "temporary";
@@ -131,8 +131,8 @@
 "Press ⌘V manually" = "Press ⌘V manually";
 
 /* Permissions */
-"Accessibility permission is stale" = "Accessibility permission is stale";
-"permissions.stale.info" = "macOS dropped the Accessibility grant for ClipMouse.\nClick Request to re-add it through the system dialog, or remove and re-add the ClipMouse row in System Settings manually.";
+"Accessibility permission is stale" = "Accessibility is off for ClipMouse";
+"permissions.stale.info" = "To use automatic paste or middle-button remapping, allow ClipMouse in System Settings → Privacy & Security → Accessibility. Choose Later to keep copying manually.";
 "Request" = "Request";
 "Open Settings" = "Open Settings";
 "Later" = "Later";
@@ -169,3 +169,6 @@
 "about.keys.save" = "Right-click text";
 "about.keys.plain" = "⌥ in search";
 "about.keys.posix" = "⌘ in search";
+"clip.copy" = "Copy to clipboard";
+"clip.paste" = "Paste into the active app";
+"snippet.busy" = "Saving a snippet. Try again in a moment.";

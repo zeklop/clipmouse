@@ -168,6 +168,8 @@ public final class SearchController: NSObject, NSTableViewDataSource, NSTableVie
         let empty = NSTextField(labelWithString: String(localized: "No clips"))
         empty.textColor = .secondaryLabelColor
         empty.alignment = .center
+        empty.maximumNumberOfLines = 0
+        empty.lineBreakMode = .byWordWrapping
         empty.isHidden = true
         self.emptyLabel = empty
 
@@ -186,6 +188,7 @@ public final class SearchController: NSObject, NSTableViewDataSource, NSTableVie
             scroll.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 12),
             scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -12),
             scroll.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -12),
+            empty.widthAnchor.constraint(lessThanOrEqualTo: scroll.widthAnchor, constant: -24),
             empty.centerXAnchor.constraint(equalTo: scroll.centerXAnchor),
             empty.centerYAnchor.constraint(equalTo: scroll.centerYAnchor),
         ])
@@ -346,7 +349,7 @@ public final class SearchController: NSObject, NSTableViewDataSource, NSTableVie
         menu.addItem(del)
         if let bundle = clip.sourceBundle, !bundle.isEmpty {
 	            let never = NSMenuItem(
-	                title: String(format: String(localized: "never.save.from"), bundle),
+	                title: String(format: String(localized: "never.save.from"), appName(bundle)),
 	                action: #selector(blockSource(_:)), keyEquivalent: "")
             never.target = self
             never.representedObject = bundle

@@ -13,13 +13,15 @@ enum SecretHeuristics {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if text.hasPrefix("-----BEGIN ") { return Verdict(rule: "pem") }
         let n = text.count
-        guard n >= 8, n <= 256 else { return nil }
+        guard n >= 8 else { return nil }
 
         // Точные префиксы — до всего остального
         let prefixes = [("sk-", "sk-"), ("gsk_", "gsk_"), ("ghp_", "ghp_"), ("AKIA", "akia")]
         for (p, rule) in prefixes where text.hasPrefix(p) {
             return Verdict(rule: "prefix:\(rule)")
         }
+
+        guard n <= 256 else { return nil }
 
         // Луна: 15–19 цифр
         let digits = text.filter { $0 != " " && $0 != "-" }

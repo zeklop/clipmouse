@@ -61,7 +61,7 @@
 /* Поиск */
 "Search clipboard history" = "Поиск по истории буфера обмена";
 "No clips" = "Нет записей";
-"No clips yet" = "Записей пока нет";
+"No clips yet" = "Скопируйте текст в «Заметках», чтобы начать.";
 "Nothing found" = "Ничего не найдено";
 "never.save.from" = "Никогда не сохранять из «%@»";
 "temporary.label" = "временный";
@@ -131,8 +131,8 @@
 "Press ⌘V manually" = "Нажмите ⌘V вручную";
 
 /* Права */
-"Accessibility permission is stale" = "Разрешение Accessibility устарело";
-"permissions.stale.info" = "macOS отозвал разрешение Accessibility для ClipMouse.\nНажмите «Запросить», чтобы добавить его через системный диалог, или вручную удалите и снова добавьте ClipMouse в Настройках.";
+"Accessibility permission is stale" = "У ClipMouse нет универсального доступа";
+"permissions.stale.info" = "Для автовставки и переназначения средней кнопки включите ClipMouse в разделе «Конфиденциальность и безопасность» → «Универсальный доступ». Чтобы копировать вручную, выберите «Позже».";
 "Request" = "Запросить";
 "Open Settings" = "Открыть настройки";
 "Later" = "Позже";
@@ -169,3 +169,6 @@
 "about.keys.save" = "Правый клик по тексту";
 "about.keys.plain" = "⌥ в поиске";
 "about.keys.posix" = "⌘ в поиске";
+"clip.copy" = "Скопировать в буфер";
+"clip.paste" = "Вставить в активное приложение";
+"snippet.busy" = "Сниппет сохраняется. Повторите через секунду.";

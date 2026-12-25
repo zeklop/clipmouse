@@ -75,6 +75,8 @@ public enum SelfTest {
                Placeholders.expand("plain text", clipboardText: "Q") == "plain text")
 
         expect("превью: CRLF", ClipboardIO.normalizedPreview("a\r\nb") == "a b")
+        expect("секрет: длинный токен с префиксом",
+               SecretHeuristics.check("sk-" + String(repeating: "x", count: 300)) != nil)
         expect("секрет: длинный блок", SecretHeuristics.check("-----BEGIN TEST-----" + String(repeating: "x", count: 300)) != nil)
         expect("секрет: карта с пробелами", SecretHeuristics.check("4111 1111 1111 1111") != nil)
         expect("сниппет: содержимое буфера буквально",
@@ -171,6 +173,7 @@ public enum SelfTest {
             var clips = try await store.recent(limit: 10)
             expect("recent: порядок по last_used_at", clips.first?.text == "первый")
 
+            guard clips.count == 2 else { throw ClipStore.StoreError.missingRow }
             let id = clips[1].id
             try await store.markUsed(id: id)
             clips = try await store.recent(limit: 10)
@@ -224,6 +227,8 @@ public enum SelfTest {
             let longText = makeClip(String(repeating: "abc", count: 3000) + "\u{0}конец")
             try await store.upsert(longText, limit: 200, expireDays: 30)
             try await store.upsert(blob, limit: 200, expireDays: 30)
+            let missingDelete: Void? = try? await store.delete(id: -1)
+            expect("удаление отсутствующей строки отклонено", missingDelete == nil)
             let oldSnapshot = try await store.clearSnapshot()
             secret.expiresAt = Date().addingTimeInterval(3600)
             try await store.upsert(secret, limit: 200, expireDays: 30)
@@ -245,6 +250,14 @@ public enum SelfTest {
             expect("очистка: без временных записей", copy.allSatisfy { $0.expiresAt == nil && $0.hash != secret.hash })
             expect("очистка: база очищена", try await store.count() == 0)
 
+            try await store.upsert(secret, limit: 200, expireDays: 30)
+            let onlyTemporary = try await store.clearSnapshot()
+            try await store.clearAll(confirming: onlyTemporary, directory: backup)
+            let keptFiles = try FileManager.default.contentsOfDirectory(at: backup, includingPropertiesForKeys: nil)
+            expect("очистка только временных записей не создаёт копию",
+                   onlyTemporary.count == 1 && keptFiles == files)
+            await store.close()
+
             // MARK: миграция v2 (ревизия 12): лечение превью rtf
             let migPath = dir + "/mig.sqlite"
             var mig: OpaquePointer?
@@ -258,12 +271,20 @@ public enum SelfTest {
               title TEXT NOT NULL, content TEXT NOT NULL, position INTEGER NOT NULL);
             INSERT INTO clips (hash,kind,preview,text,created_at,last_used_at)
               VALUES ('h1','rtf','RTF · 360 bytes','залеченный текст',1,1);
+            INSERT INTO snippets VALUES (8,42,'пример','сохранено',0);
             PRAGMA user_version=1;
             """, nil, nil, nil)
             sqlite3_close(mig)
             let migStore = try ClipStore(path: migPath)
             let healed = try await migStore.recent(limit: 1)
             expect("миграция: rtf-превью заменено текстом", healed.first?.preview == "залеченный текст")
+
+            let recovered = try SnippetStore(path: migPath)
+            let groups = try await recovered.grouped()
+            expect("миграция: потерянная папка восстановлена",
+                   groups.first?.folder.id == 42 && groups.first?.items.first?.content == "сохранено")
+            await recovered.close()
+            await migStore.close()
 
             let corruptPath = dir + "/corrupt.sqlite"
             let bytes = Data("это не sqlite".utf8)
@@ -282,6 +303,7 @@ public enum SelfTest {
             expect("посев сохраняет непустую папку", kept.count == 1 && kept.first?.title == "Новая категория")
             let loaded = try await snippets.snippets(folderID: folderID)
             expect("сниппеты: вставка двух", loaded.count == 2 && loaded[1].content == "{date:HH}")
+            guard loaded.count == 2 else { throw ClipStore.StoreError.missingRow }
             try await snippets.updateSnippet(id: loaded[0].id, title: "t1b", content: "c1b")
             let afterUpdate = try await snippets.snippets(folderID: folderID)
             expect("сниппеты: правка", afterUpdate.first { $0.id == loaded[0].id }?.title == "t1b")
@@ -297,6 +319,7 @@ public enum SelfTest {
             try await snippets.seedInitialIfEmpty()
             expect("сниппеты: посев пустой базы",
                    (try await snippets.folders()).count == 1)
+            await snippets.close()
         } catch {
             failures.append("ClipStore: неожиданное исключение \(error)")
             print("FAIL ClipStore: \(error)")

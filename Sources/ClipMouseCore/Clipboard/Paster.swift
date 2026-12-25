@@ -15,12 +15,14 @@ enum Paster {
 
     static func select(_ id: Int64, mode: PasteMode, into target: NSRunningApplication?,
                        store: ClipStore, monitor: ClipboardMonitor, auto: Bool) {
+        let original = NSPasteboard.general.changeCount
         Task {
             guard let clip = try? await store.clip(id: id) else {
                 Toast.show(String(localized: "paste.unavailable"))
                 return
             }
-            if await paste(clip, mode: mode, into: target, monitor: monitor, autoAfterSelect: auto) {
+            if await paste(clip, mode: mode, into: target, monitor: monitor,
+                           autoAfterSelect: auto, replacing: original) {
                 try? await store.markUsed(id: id)
                 NotificationCenter.default.post(name: .clipsDidChange, object: nil)
             }
@@ -33,14 +35,17 @@ enum Paster {
     static func paste(_ clip: Clip, mode: PasteMode,
                       into target: NSRunningApplication?,
                       monitor: ClipboardMonitor,
-                      autoAfterSelect: Bool) async -> Bool {
+                      autoAfterSelect: Bool, replacing original: Int) async -> Bool {
         guard !busy, let value = content(clip, mode: mode) else {
             Toast.show(String(localized: "paste.unavailable"))
             return false
         }
         busy = true
         defer { busy = false }
-        let original = NSPasteboard.general.changeCount
+        guard NSPasteboard.general.changeCount == original else {
+            Toast.show(String(localized: "paste.failed"))
+            return false
+        }
         var send = false
         if autoAfterSelect, let target, permitted, await activate(target) {
             send = await waitModifiersReleased()
@@ -144,21 +149,23 @@ enum Toast {
 
     static func show(_ text: String) {
         if let panel { panel.orderOut(nil) }
-        let p = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 240, height: 44),
+        let font = NSFont.systemFont(ofSize: 13, weight: .medium)
+        let width = max(240, ceil((text as NSString).size(withAttributes: [.font: font]).width) + 32)
+        let p = NSPanel(contentRect: NSRect(x: 0, y: 0, width: width, height: 44),
                         styleMask: [.borderless], backing: .buffered, defer: false)
         p.isOpaque = false
         p.backgroundColor = NSColor.windowBackgroundColor
         p.level = .floating
         p.hasShadow = true
         let label = NSTextField(labelWithString: text)
-        label.font = .systemFont(ofSize: 13, weight: .medium)
+        label.font = font
         label.textColor = .labelColor
         label.alignment = .center
-        label.frame = NSRect(x: 8, y: 12, width: 224, height: 20)
+        label.frame = NSRect(x: 8, y: 12, width: width - 16, height: 20)
         p.contentView?.addSubview(label)
         if let screen = NSScreen.main {
             let visible = screen.visibleFrame
-            p.setFrameOrigin(NSPoint(x: visible.midX - 120, y: visible.maxY - 60))
+            p.setFrameOrigin(NSPoint(x: visible.midX - width / 2, y: visible.maxY - 60))
         }
         p.orderFrontRegardless()
         panel = p
