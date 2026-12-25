@@ -10,10 +10,10 @@ final class SearchPanel: NSPanel {
     override var canBecomeKey: Bool { true }
 
     init() {
-        super.init(contentRect: NSRect(x: 0, y: 0, width: 560, height: 440),
+        super.init(contentRect: NSRect(x: 0, y: 0, width: 600, height: 480),
                    styleMask: [.titled, .closable, .resizable],
                    backing: .buffered, defer: false)
-	        title = String(localized: "ClipMouse")
+        title = String(localized: "search.title")
         isFloatingPanel = true
         hidesOnDeactivate = false
         level = .floating

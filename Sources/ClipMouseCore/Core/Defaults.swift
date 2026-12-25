@@ -66,6 +66,11 @@ public struct Prefs {
         ])
     }
 
+    var settingsPane: String? {
+        get { d.string(forKey: "settings.pane") }
+        nonmutating set { d.set(newValue, forKey: "settings.pane") }
+    }
+
     var historyLimit: Int { min(max(d.integer(forKey: DefaultsKey.historyLimit), 10), 500) }
     var historyExpireDays: Int { min(max(d.integer(forKey: DefaultsKey.historyExpireDays), 1), 365) }
     var historyPollInterval: Double { d.double(forKey: DefaultsKey.historyPollInterval) }

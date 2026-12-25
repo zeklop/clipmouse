@@ -75,6 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var monitor: ClipboardMonitor?
     private var snippets: SnippetStore?
     private var search: SearchController?
+    private var welcome: WelcomeWindow?
     private var watcher: PermissionsWatcher?
     private var awake: AwakeController?
     private var remapper: MouseRemapper?
@@ -235,7 +236,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // Первый запуск (§9 Фаза 1): окно про иконку, приватность буфера
                 // и будущий Accessibility
                 if !prefs.didOnboard {
-                    Self.showOnboarding()
+                    let window = WelcomeWindow()
+                    welcome = window
+                    window.center()
+                    window.makeKeyAndOrderFront(nil)
+                    NSApp.activate()
                     prefs.markOnboarded()
                 }
                 Log.app.info("ClipMouse запущен")
@@ -289,6 +294,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        controller?.canQuit() == false ? .terminateCancel : .terminateNow
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         remapper?.stop()  // снять залипший модификатор и тап
         hotkeys?.uninstallAll()
@@ -297,19 +306,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let snippets { Task { await snippets.close() } }
     }
 
-    private static func showOnboarding() {
-        let alert = NSAlert()
-        alert.messageText = String(localized: "Welcome to ClipMouse")
-        alert.informativeText = String(localized: "onboarding.text")
-        alert.addButton(withTitle: String(localized: "Open Privacy Settings\u{2026}"))
-        alert.addButton(withTitle: String(localized: "OK"))
-        if alert.runModal() == .alertFirstButtonReturn {
-            Permissions.openClipboardPrivacySettings()
-        }
-    }
-
     private static func oneShotAlert(messageText: String, informativeText: String) {
         let alert = NSAlert()
+        alert.alertStyle = .critical
         alert.messageText = messageText
         alert.informativeText = informativeText
         alert.runModal()

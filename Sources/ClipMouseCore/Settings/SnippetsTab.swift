@@ -25,6 +25,7 @@ final class SnippetsTab: NSObject {
     private let emptyLabel = NSTextField(labelWithString: String(localized: "Add a category first."))
     private let noSnippetsLabel = NSTextField(labelWithString: String(localized: "No snippets yet"))
     private let listStack = NSStackView()
+    private let catAddButton = NSButton(title: String(localized: "folder.add"), target: nil, action: nil)
     private let catRemoveButton = NSButton(title: "−", target: nil, action: nil)
     private let snipAddButton = NSButton(title: String(localized: "+ Add"), target: nil, action: nil)
     private let snipEditButton = NSButton(title: String(localized: "Edit…"), target: nil, action: nil)
@@ -50,6 +51,7 @@ final class SnippetsTab: NSObject {
             cancelButton.isEnabled = !saving
             insertPopup.isEnabled = !saving
             if case .add = mode { categoriesTable.isEnabled = !saving }
+            catAddButton.isEnabled = categoriesTable.isEnabled
             refreshSaveEnabled()
         }
     }
@@ -61,107 +63,81 @@ final class SnippetsTab: NSObject {
         configureTables()
 
         root.translatesAutoresizingMaskIntoConstraints = false
-        emptyLabel.textColor = .secondaryLabelColor
-        emptyLabel.isHidden = true
-        noSnippetsLabel.textColor = .secondaryLabelColor
-        noSnippetsLabel.isHidden = true
-        noSnippetsLabel.setContentHuggingPriority(NSLayoutConstraint.Priority(1), for: .horizontal)
-        noSnippetsLabel.alignment = .left
-        snippetsHeader.font = .systemFont(ofSize: 12, weight: .semibold)
-        // замерено пробой: в стеке с alignment .width лейблы с дефолтным
-        // hugging (250) не растягиваются и прижимаются к правому краю —
-        // снижаем hugging, чтобы стретч стека (приоритет между 1 и 250)
-        // выиграл, а alignment .left прижал текст к ведущему краю
-        snippetsHeader.setContentHuggingPriority(NSLayoutConstraint.Priority(1), for: .horizontal)
-        snippetsHeader.alignment = .left
-        emptyLabel.setContentHuggingPriority(NSLayoutConstraint.Priority(1), for: .horizontal)
-        emptyLabel.alignment = .left
-
-        // левая панель: категории + компактные «+»/«−»
-        let left = NSStackView()
-        left.orientation = .vertical
-        left.alignment = .leading
-        left.spacing = 6
-        left.translatesAutoresizingMaskIntoConstraints = false
+        for label in [emptyLabel, noSnippetsLabel] {
+            label.textColor = .secondaryLabelColor
+            label.alignment = .center
+            label.maximumNumberOfLines = 0
+            label.lineBreakMode = .byWordWrapping
+            label.isHidden = true
+        }
         let catHeader = NSTextField(labelWithString: String(localized: "Categories"))
-        catHeader.font = .systemFont(ofSize: 12, weight: .semibold)
+        for header in [catHeader, snippetsHeader, editorHeader] {
+            header.font = .preferredFont(forTextStyle: .title3)
+            header.usesSingleLineMode = true
+            header.lineBreakMode = .byTruncatingTail
+            header.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        }
         let catScroll = NSScrollView()
         catScroll.documentView = categoriesTable
-        catScroll.hasVerticalScroller = true
-        catScroll.borderType = .bezelBorder
-        catScroll.translatesAutoresizingMaskIntoConstraints = false
-        categoriesTable.setContentHuggingPriority(.defaultLow, for: .vertical)
-        let catAddButton = NSButton(title: "+", target: self, action: #selector(addCategory))
-        catAddButton.controlSize = .small
-        catAddButton.bezelStyle = .rounded
-        catRemoveButton.controlSize = .small
-        catRemoveButton.bezelStyle = .rounded
-        left.addArrangedSubview(catHeader)
-        left.addArrangedSubview(catScroll)
-        left.addArrangedSubview(NSStackView(views: [catAddButton, catRemoveButton]))
-
-        // правая панель: список (заголовок, таблица, кнопки) и редактор.
-        // Ревизия 19 (фикс серой дыры): стретч стека .width растягивает
-        // обычные view (лейблы, скроллы — им хватает пониженного hugging),
-        // но вложенный NSStackView оставляет fitting-шириной и прижимает
-        // к правому краю (замерено AX-дампом живой сборки). Поэтому right —
-        // .leading, а ширину вложенных стеков фиксируем явными констрейнтами.
-        let right = NSStackView()
-        right.orientation = .vertical
-        right.alignment = .leading
-        right.spacing = 6
-        right.translatesAutoresizingMaskIntoConstraints = false
-
-        listStack.orientation = .vertical
-        listStack.alignment = .width
-        listStack.spacing = 6
-        listStack.translatesAutoresizingMaskIntoConstraints = false
-        // пониженный hugging — чтобы стретч listStack (.width) растягивал
-        // скролл и лейблы внутри него
-        listStack.setContentHuggingPriority(NSLayoutConstraint.Priority(1), for: .horizontal)
-        editorStack.setContentHuggingPriority(NSLayoutConstraint.Priority(1), for: .horizontal)
-        snippetsScroll.setContentHuggingPriority(NSLayoutConstraint.Priority(1), for: .horizontal)
-        contentScroll.setContentHuggingPriority(NSLayoutConstraint.Priority(1), for: .horizontal)
-        titleField.setContentHuggingPriority(NSLayoutConstraint.Priority(1), for: .horizontal)
-        insertPopup.setContentHuggingPriority(NSLayoutConstraint.Priority(1), for: .horizontal)
         snippetsScroll.documentView = snippetsTable
-        snippetsScroll.hasVerticalScroller = true
-        snippetsScroll.borderType = .bezelBorder
+        for list in [catScroll, snippetsScroll] {
+            list.hasVerticalScroller = true
+            list.borderType = .noBorder
+            list.drawsBackground = false
+        }
+        catAddButton.setAccessibilityLabel(String(localized: "folder.new"))
+        catAddButton.target = self
+        catAddButton.action = #selector(addCategory)
+        for (button, symbol) in [(catAddButton, "folder.badge.plus"), (catRemoveButton, "trash"),
+                                 (snipAddButton, "plus"), (snipEditButton, "pencil"), (snipRemoveButton, "trash")] {
+            button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            button.imagePosition = symbol == "trash" ? .imageOnly : .imageLeading
+        }
+        snipRemoveButton.toolTip = String(localized: "snippet.remove")
+        let left = NSStackView()
+        let right = NSStackView()
+        for column in [left, right, listStack, editorStack] {
+            column.orientation = .vertical
+            column.alignment = .leading
+            column.spacing = 12
+            column.translatesAutoresizingMaskIntoConstraints = false
+        }
+        let categoryTools = NSStackView(views: [catAddButton, NSView(), catRemoveButton])
+        let snippetTools = NSStackView(views: [snipAddButton, snipEditButton, NSView(), snipRemoveButton])
+        fill(left, with: [catHeader, catScroll, categoryTools])
+        let results = NSView()
+        results.addSubview(snippetsScroll)
         snippetsScroll.translatesAutoresizingMaskIntoConstraints = false
-        snippetsTable.setContentHuggingPriority(.defaultLow, for: .vertical)
-        snipAddButton.bezelStyle = .rounded
-        snipEditButton.bezelStyle = .rounded
-        snipRemoveButton.bezelStyle = .rounded
-        // единый размер кнопок в обеих колонках (ревизия 19: ревью раскладки)
-        snipAddButton.controlSize = .small
-        snipEditButton.controlSize = .small
-        snipRemoveButton.controlSize = .small
-        listStack.addArrangedSubview(snippetsHeader)
-        listStack.addArrangedSubview(emptyLabel)
-        listStack.addArrangedSubview(noSnippetsLabel)
-        listStack.addArrangedSubview(snippetsScroll)
-        listStack.addArrangedSubview(NSStackView(views: [snipAddButton, snipEditButton, snipRemoveButton]))
-
-        buildEditor()
-        right.addArrangedSubview(listStack)
-        right.addArrangedSubview(editorStack)
-        // вложенные стеки .leading-стек не растягивает — ширина явная
         NSLayoutConstraint.activate([
-            listStack.widthAnchor.constraint(equalTo: right.widthAnchor),
-            editorStack.widthAnchor.constraint(equalTo: right.widthAnchor),
+            snippetsScroll.leadingAnchor.constraint(equalTo: results.leadingAnchor),
+            snippetsScroll.trailingAnchor.constraint(equalTo: results.trailingAnchor),
+            snippetsScroll.topAnchor.constraint(equalTo: results.topAnchor),
+            snippetsScroll.bottomAnchor.constraint(equalTo: results.bottomAnchor)
         ])
-
-        root.addSubview(left)
-        root.addSubview(right)
+        for label in [emptyLabel, noSnippetsLabel] {
+            results.addSubview(label)
+            label.translatesAutoresizingMaskIntoConstraints = false
+            label.centerYAnchor.constraint(equalTo: results.centerYAnchor).isActive = true
+            label.centerXAnchor.constraint(equalTo: results.centerXAnchor).isActive = true
+            label.widthAnchor.constraint(equalTo: results.widthAnchor, constant: -36).isActive = true
+        }
+        fill(listStack, with: [snippetsHeader, results, snippetTools])
+        buildEditor()
+        fill(right, with: [listStack, editorStack])
+        let divider = NSBox()
+        divider.boxType = .separator
+        divider.translatesAutoresizingMaskIntoConstraints = false
+        for view in [left, divider, right] {
+            root.addSubview(view)
+            view.topAnchor.constraint(equalTo: root.topAnchor, constant: 18).isActive = true
+            view.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -18).isActive = true
+        }
         NSLayoutConstraint.activate([
-            left.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            left.topAnchor.constraint(equalTo: root.topAnchor),
-            left.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-            left.widthAnchor.constraint(equalToConstant: 200),
-            right.leadingAnchor.constraint(equalTo: left.trailingAnchor, constant: 12),
-            right.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            right.topAnchor.constraint(equalTo: root.topAnchor),
-            right.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            left.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 18),
+            left.widthAnchor.constraint(equalToConstant: 178),
+            divider.leadingAnchor.constraint(equalTo: left.trailingAnchor, constant: 16),
+            right.leadingAnchor.constraint(equalTo: divider.trailingAnchor, constant: 16),
+            right.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -18)
         ])
 
         catRemoveButton.setAccessibilityLabel(String(localized: "Delete the category and its snippets"))
@@ -187,22 +163,20 @@ final class SnippetsTab: NSObject {
     // deinit не снимает observer: не-Sendable из deinit нельзя (Swift 6),
     // объект живёт вместе с окном настроек, блок держит weak self
 
-    // MARK: - Редактор (ревизия 18)
+    private func fill(_ stack: NSStackView, with views: [NSView]) {
+        for view in views {
+            stack.addArrangedSubview(view)
+            view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        }
+    }
 
-    /// Панель редактирования сниппета: заголовок, поле заголовка,
-    /// многострочный контент, попап плейсхолдеров, Save/Cancel.
     private func buildEditor() {
-        editorStack.orientation = .vertical
-        editorStack.alignment = .width
-        editorStack.spacing = 8
-        editorStack.edgeInsets = NSEdgeInsets(top: 4, left: 0, bottom: 0, right: 0)
-        editorStack.translatesAutoresizingMaskIntoConstraints = false
         editorStack.isHidden = true
-
-        editorHeader.font = .systemFont(ofSize: 12, weight: .semibold)
-        editorHeader.setContentHuggingPriority(NSLayoutConstraint.Priority(1), for: .horizontal)
-        editorHeader.alignment = .left
-
+        titleField.controlSize = .large
+        titleField.setAccessibilityLabel(String(localized: "Title"))
+        contentText.setAccessibilityLabel(String(localized: "Content"))
+        contentText.textContainerInset = NSSize(width: 8, height: 8)
+        insertPopup.setAccessibilityLabel(String(localized: "Insert placeholder…"))
         titleField.placeholderString = String(localized: "Title")
         titleField.translatesAutoresizingMaskIntoConstraints = false
         titleField.delegate = self
@@ -211,7 +185,7 @@ final class SnippetsTab: NSObject {
         let contentCaption = caption(String(localized: "Content"))
 
         contentText.isRichText = false
-        contentText.font = .systemFont(ofSize: 12)
+        contentText.font = .preferredFont(forTextStyle: .body)
         contentText.isVerticallyResizable = true
         contentText.isHorizontallyResizable = false
         contentText.autoresizingMask = [.width]
@@ -221,7 +195,7 @@ final class SnippetsTab: NSObject {
         contentScroll.hasVerticalScroller = true
         contentScroll.borderType = .bezelBorder
         contentScroll.translatesAutoresizingMaskIntoConstraints = false
-        contentScroll.heightAnchor.constraint(equalToConstant: 150).isActive = true
+        contentScroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 100).isActive = true
 
         // Список плейсхолдеров: выбор пункта вставляет токен в позицию курсора
         insertPopup.addItem(withTitle: String(localized: "Insert placeholder…"))
@@ -240,21 +214,17 @@ final class SnippetsTab: NSObject {
         cancelButton.action = #selector(cancelEditor)
         cancelButton.bezelStyle = .rounded
         cancelButton.keyEquivalent = "\u{1b}"
-        let buttons = NSStackView(views: [saveButton, cancelButton])
-        buttons.spacing = 8
-
-        editorStack.addArrangedSubview(editorHeader)
-        editorStack.addArrangedSubview(titleCaption)
-        editorStack.addArrangedSubview(titleField)
-        editorStack.addArrangedSubview(contentCaption)
-        editorStack.addArrangedSubview(contentScroll)
-        editorStack.addArrangedSubview(insertPopup)
-        editorStack.addArrangedSubview(buttons)
+        let buttons = NSStackView(views: [NSView(), cancelButton, saveButton])
+        let tools = NSStackView(views: [contentCaption, NSView(), insertPopup])
+        let notice = caption(String(localized: "snippet.storage"))
+        notice.maximumNumberOfLines = 0
+        notice.lineBreakMode = .byWordWrapping
+        fill(editorStack, with: [editorHeader, titleCaption, titleField, tools, contentScroll, notice, buttons])
     }
 
     private func caption(_ text: String) -> NSTextField {
         let label = NSTextField(labelWithString: text)
-        label.font = .systemFont(ofSize: 11)
+        label.font = .preferredFont(forTextStyle: .callout)
         label.textColor = .secondaryLabelColor
         label.setContentHuggingPriority(NSLayoutConstraint.Priority(1), for: .horizontal)
         label.alignment = .left
@@ -264,17 +234,7 @@ final class SnippetsTab: NSObject {
     /// Вход в редактор извне: правый клик по клипу в меню/поиске —
     /// предзаполненное добавление в выбранную категорию.
     func beginAdd(title: String, content: String) {
-        guard !saving else {
-            Toast.show(String(localized: "snippet.busy"))
-            return
-        }
-        if !editorStack.isHidden {
-            let alert = NSAlert()
-            alert.messageText = String(localized: "snippet.replace")
-            alert.addButton(withTitle: String(localized: "Cancel"))
-            alert.addButton(withTitle: String(localized: "snippet.discard"))
-            guard alert.runModal() == .alertSecondButtonReturn else { return }
-        }
+        guard canDiscard() else { return }
         setMode(.add)
         titleField.stringValue = title
         contentText.string = content
@@ -322,7 +282,33 @@ final class SnippetsTab: NSObject {
         setMode(.edit(snippet))
     }
 
+    private var hasDraft: Bool {
+        switch mode {
+        case .list: false
+        case .add: !titleField.stringValue.isEmpty || !contentText.string.isEmpty
+        case .edit(let original): titleField.stringValue != original.title || contentText.string != original.content
+        }
+    }
+
+    func canDiscard() -> Bool {
+        guard !saving else {
+            Toast.show(String(localized: "snippet.busy"))
+            return false
+        }
+        guard hasDraft else { return true }
+        return Self.discardAlert().runModal() == .alertSecondButtonReturn
+    }
+
+    static func discardAlert() -> NSAlert {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "snippet.replace")
+        alert.addButton(withTitle: String(localized: "snippet.keep")).keyEquivalent = "\u{1b}"
+        alert.addButton(withTitle: String(localized: "snippet.discard")).hasDestructiveAction = true
+        return alert
+    }
+
     @objc private func cancelEditor() {
+        guard !saving, canDiscard() else { return }
         setMode(.list)
     }
 
@@ -346,6 +332,7 @@ final class SnippetsTab: NSObject {
         guard sender.indexOfSelectedItem > 0, let token = sender.titleOfSelectedItem else { return }
         contentText.insertText(token, replacementRange: contentText.selectedRange())
         sender.selectItem(at: 0)
+        contentText.window?.makeFirstResponder(contentText)
         refreshSaveEnabled()
     }
 
@@ -386,19 +373,22 @@ final class SnippetsTab: NSObject {
         catCol.resizingMask = .autoresizingMask
         categoriesTable.addTableColumn(catCol)
         categoriesTable.headerView = nil
-        categoriesTable.rowHeight = 22
+        categoriesTable.rowHeight = 34
+        categoriesTable.setAccessibilityLabel(String(localized: "Categories"))
+        snippetsTable.setAccessibilityLabel(String(localized: "Snippets"))
+        for table in [categoriesTable, snippetsTable] {
+            table.style = .inset
+            table.backgroundColor = .clear
+            table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
+        }
         categoriesTable.delegate = self
         categoriesTable.dataSource = self
 
         let titleCol = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("title"))
-        titleCol.title = String(localized: "Title")
-        titleCol.width = 160
-        let contentCol = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("content"))
-        contentCol.title = String(localized: "Content")
-        contentCol.resizingMask = .autoresizingMask
+        titleCol.resizingMask = .autoresizingMask
+        snippetsTable.headerView = nil
         snippetsTable.addTableColumn(titleCol)
-        snippetsTable.addTableColumn(contentCol)
-        snippetsTable.rowHeight = 22
+        snippetsTable.rowHeight = 50
         snippetsTable.delegate = self
         snippetsTable.dataSource = self
         snippetsTable.target = self
@@ -417,6 +407,7 @@ final class SnippetsTab: NSObject {
         } catch {
             Log.store.error("folders: \(error.localizedDescription, privacy: .public)")
             self.folders = []
+            Toast.show(String(localized: "snippets.failed"))
         }
         self.categoriesTable.reloadData()
         if let previous, let idx = self.folders.firstIndex(where: { $0.id == previous }) {
@@ -434,7 +425,7 @@ final class SnippetsTab: NSObject {
         guard let folder = selectedFolder() else {
             snippets = []
             snippetsTable.reloadData()
-            snippetsHeader.stringValue = ""
+            snippetsHeader.stringValue = String(localized: "Snippets")
             return
         }
         do {
@@ -442,6 +433,8 @@ final class SnippetsTab: NSObject {
             guard selectedFolder()?.id == folder.id else { return }
             snippets = loaded
         } catch {
+            guard selectedFolder()?.id == folder.id else { return }
+            Toast.show(String(localized: "snippets.failed"))
             Log.store.error("snippets: \(error.localizedDescription, privacy: .public)")
             snippets = []
         }
@@ -458,13 +451,14 @@ final class SnippetsTab: NSObject {
 
     private func selectedSnippet() -> SnippetStore.Snippet? {
         let row = snippetsTable.selectedRow
-        guard row >= 0, row < snippets.count else { return nil }
+        guard snippets.indices.contains(row), snippets[row].folderID == selectedFolder()?.id else { return nil }
         return snippets[row]
     }
 
     /// Пустое состояние и доступность кнопок по текущему выбору.
     private func updateChrome() {
-        let hasFolders = !folders.isEmpty
+        catAddButton.isEnabled = categoriesTable.isEnabled
+        let hasFolders = selectedFolder() != nil
         let hasSnippets = !snippets.isEmpty
         emptyLabel.isHidden = hasFolders
         // ревизия 19: пустое состояние «категория есть, сниппетов нет»
@@ -507,7 +501,7 @@ final class SnippetsTab: NSObject {
         alert.informativeText = String(format: String(localized: "delete.category.snippets"),
                                        snippets.count)
         alert.addButton(withTitle: String(localized: "Cancel"))
-        alert.addButton(withTitle: String(localized: "Delete"))
+        alert.addButton(withTitle: String(localized: "Delete")).hasDestructiveAction = true
         guard alert.runModal() == .alertSecondButtonReturn else { return }
         let store = store
         Task { @MainActor in
@@ -525,7 +519,7 @@ final class SnippetsTab: NSObject {
         alert.messageText = String(format: String(localized: "snippet.delete.confirm"),
                                    snippet.title)
         alert.addButton(withTitle: String(localized: "Cancel"))
-        alert.addButton(withTitle: String(localized: "Delete"))
+        alert.addButton(withTitle: String(localized: "Delete")).hasDestructiveAction = true
         guard alert.runModal() == .alertSecondButtonReturn else { return }
         let store = store
         Task { @MainActor in
@@ -550,18 +544,42 @@ extension SnippetsTab: NSTableViewDataSource, NSTableViewDelegate {
             return categoryCell(text: folders[row].title)
         }
         guard row < snippets.count else { return nil }
-        let text = tableColumn?.identifier.rawValue == "title"
-            ? snippets[row].title
-            : snippets[row].content
-        return Self.cellView(text: text)
+        let snippet = snippets[row]
+        let cell = NSTableCellView()
+        let title = NSTextField(labelWithString: snippet.title)
+        title.font = .preferredFont(forTextStyle: .headline)
+        let preview = NSTextField(labelWithString: ClipboardIO.normalizedPreview(snippet.content))
+        preview.font = .preferredFont(forTextStyle: .callout)
+        preview.textColor = .secondaryLabelColor
+        cell.textField = title
+        let lines = NSStackView()
+        lines.orientation = .vertical
+        lines.alignment = .leading
+        lines.spacing = 3
+        lines.translatesAutoresizingMaskIntoConstraints = false
+        for label in [title, preview] {
+            label.usesSingleLineMode = true
+            label.maximumNumberOfLines = 1
+            label.lineBreakMode = .byTruncatingTail
+        }
+        fill(lines, with: [title, preview])
+        cell.addSubview(lines)
+        NSLayoutConstraint.activate([
+            lines.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 6),
+            lines.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -6),
+            lines.centerYAnchor.constraint(equalTo: cell.centerYAnchor)
+        ])
+        return cell
     }
 
-    /// Строка категории с редактируемым полем: даблклик (или editColumn
-    /// после «+») переименовывает прямо в таблице (ревизия 18).
     private func categoryCell(text: String) -> NSTableCellView {
         let cell = NSTableCellView()
         let field = NSTextField(labelWithString: text)
-        field.font = .systemFont(ofSize: 12)
+        let icon = NSImageView(image: NSImage(systemSymbolName: "folder", accessibilityDescription: nil)!)
+        icon.translatesAutoresizingMaskIntoConstraints = false
+        cell.addSubview(icon)
+        field.font = .preferredFont(forTextStyle: .body)
+        field.toolTip = text
         field.lineBreakMode = .byTruncatingTail
         field.isEditable = true
         field.isSelectable = true
@@ -570,35 +588,15 @@ extension SnippetsTab: NSTableViewDataSource, NSTableViewDelegate {
         cell.addSubview(field)
         cell.textField = field
         NSLayoutConstraint.activate([
-            field.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 4),
+            icon.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 4),
+            icon.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+            field.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 8),
             field.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -4),
             field.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
         ])
         return cell
     }
 
-    private static func cellView(text: String) -> NSTableCellView {
-        let cell = NSTableCellView()
-        // В таблице — одна строка с обрезанием: переносы заменяем пробелом,
-        // иначе многострочный контент расползается по соседним строкам
-        let flat = text.replacingOccurrences(of: "\r\n", with: " ")
-            .replacingOccurrences(of: "\n", with: " ")
-            .replacingOccurrences(of: "\t", with: " ")
-        let label = NSTextField(labelWithString: flat)
-        label.font = .systemFont(ofSize: 12)
-        label.lineBreakMode = .byTruncatingTail
-        label.maximumNumberOfLines = 1
-        label.translatesAutoresizingMaskIntoConstraints = false
-        cell.addSubview(label)
-        NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 4),
-            label.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -4),
-            label.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
-        ])
-        return cell
-    }
-
-    /// Инлайн-переименование разрешаем только категориям.
     func tableView(_ tableView: NSTableView, shouldEdit tableColumn: NSTableColumn?, row: Int) -> Bool {
         tableView == categoriesTable
     }
@@ -606,6 +604,10 @@ extension SnippetsTab: NSTableViewDataSource, NSTableViewDelegate {
     func tableViewSelectionDidChange(_ notification: Notification) {
         guard let table = notification.object as? NSTableView else { return }
         if table == categoriesTable {
+            // До завершения чтения нельзя править записи из предыдущей папки.
+            snipEditButton.isEnabled = false
+            snipRemoveButton.isEnabled = false
+            catRemoveButton.isEnabled = false
             Task { @MainActor [weak self] in
                 await self?.loadSnippets()
                 self?.updateChrome()

@@ -1,17 +1,21 @@
 import AppKit
 import ServiceManagement
 
-/// Окно настроек с табами (ревизия 16): NSTabView — General / Snippets /
-/// Security / About, футер с версией под табами. Таб Snippets — master-detail
-/// в SnippetsTab. Сохранение: чекбоксы и попапы — мгновенно, числовые
-/// поля — по Enter или при уходе фокуса (controlTextDidEndEditing).
 @MainActor
-public final class SettingsWindowController: NSObject {
-
-    /// Табы настроек для show(tab:) — «Manage Snippets…» и тупик
-    /// «нет категорий» ведут сразу на нужный таб.
-    public enum Tab: String {
+public final class SettingsWindowController: NSObject, NSToolbarDelegate {
+    public enum Tab: String, CaseIterable {
         case general, snippets, security, about
+
+        var id: NSToolbarItem.Identifier { .init(rawValue) }
+
+        var symbol: String {
+            switch self {
+            case .general: "gearshape"
+            case .snippets: "text.quote"
+            case .security: "lock.shield"
+            case .about: "info.circle"
+            }
+        }
     }
 
     private let store: ClipStore
@@ -22,9 +26,9 @@ public final class SettingsWindowController: NSObject {
     private var snippetsTab: SnippetsTab?
 
     // General
-    private var loginCheckbox: NSButton!
-    private var mouseCheckbox: NSButton!
-    private var autoPasteCheckbox: NSButton!
+    private var loginSwitch: NSSwitch!
+    private var mouseSwitch: NSSwitch!
+    private var autoPasteSwitch: NSSwitch!
     private var keepLastField: NSTextField!
     private var expireDaysField: NSTextField!
     private var inlineCountField: NSTextField!
@@ -35,7 +39,7 @@ public final class SettingsWindowController: NSObject {
     private var blockedTable: NSTableView!
     private var blockedData: [(bundle: String, name: String, icon: NSImage?)] = []
     private var addButton: NSButton!
-    private var secretsCheckbox: NSButton!
+    private var secretsSwitch: NSSwitch!
     private var secretTTLField: NSTextField!
     private var blockedScrollHeight: NSLayoutConstraint!
 
@@ -58,16 +62,18 @@ public final class SettingsWindowController: NSObject {
         }
     }
 
-    /// Открыть окно на данном табе (по умолчанию General). Таб Snippets
-    /// перечитывает данные при каждом показе.
-    public func show(tab: Tab = .general) {
+    func canQuit() -> Bool {
+        snippetsTab?.canDiscard() ?? true
+    }
+
+    public func show(tab: Tab? = nil) {
         if window == nil { build() }
+        window?.makeFirstResponder(nil)
         syncFromPrefs()
         if let snippetsTab {
             Task { @MainActor in await snippetsTab.reload() }
         }
-        tabView?.selectTabViewItem(withIdentifier: tab.rawValue)
-        window?.center()
+        select(tab ?? prefs.settingsPane.flatMap(Tab.init(rawValue:)) ?? .general)
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -84,7 +90,7 @@ public final class SettingsWindowController: NSObject {
 
     private func build() {
         let tabView = NSTabView()
-        tabView.translatesAutoresizingMaskIntoConstraints = false
+        tabView.tabViewType = .noTabsNoBorder
 
         let general = NSTabViewItem(identifier: Tab.general.rawValue)
         general.label = String(localized: "General")
@@ -108,23 +114,56 @@ public final class SettingsWindowController: NSObject {
         about.view = hosted(buildAboutTab())
         tabView.addTabViewItem(about)
 
-        let root = NSView(frame: NSRect(x: 0, y: 0, width: 620, height: 500))
-        root.addSubview(tabView)
-        NSLayoutConstraint.activate([
-            tabView.topAnchor.constraint(equalTo: root.topAnchor, constant: 8),
-            tabView.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 8),
-            tabView.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -8),
-            tabView.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -8),
-        ])
-
-        let w = NSWindow(contentViewController: NSViewController())
-        w.contentViewController?.view = root
-        w.title = String(localized: "ClipMouse Settings")
-        w.styleMask = [.titled, .closable]
-        w.isReleasedWhenClosed = false
-        w.setContentSize(NSSize(width: 620, height: 500))
-        window = w
         self.tabView = tabView
+        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 660, height: 556),
+                         styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        w.isReleasedWhenClosed = false
+        w.contentView = tabView
+        let toolbar = NSToolbar(identifier: "settings")
+        toolbar.delegate = self
+        toolbar.allowsUserCustomization = false
+        toolbar.allowsDisplayModeCustomization = false
+        toolbar.displayMode = .iconAndLabel
+        w.toolbarStyle = .preference
+        w.toolbar = toolbar
+        w.center()
+        window = w
+    }
+
+    public func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        Tab.allCases.map(\.id)
+    }
+
+    public func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        toolbarDefaultItemIdentifiers(toolbar)
+    }
+
+    public func toolbarSelectableItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        toolbarDefaultItemIdentifiers(toolbar)
+    }
+
+    public func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier,
+                        willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
+        guard let tab = Tab(rawValue: id.rawValue) else { return nil }
+        let item = NSToolbarItem(itemIdentifier: id)
+        item.label = tabView?.tabViewItems.first { $0.identifier as? String == tab.rawValue }?.label ?? ""
+        item.image = NSImage(systemSymbolName: tab.symbol, accessibilityDescription: item.label)
+        item.target = self
+        item.action = #selector(changePane)
+        return item
+    }
+
+    @objc private func changePane(_ sender: NSToolbarItem) {
+        if let tab = Tab(rawValue: sender.itemIdentifier.rawValue) { select(tab) }
+    }
+
+    private func select(_ tab: Tab) {
+        window?.makeFirstResponder(nil)
+        tabView?.selectTabViewItem(withIdentifier: tab.rawValue)
+        window?.toolbar?.selectedItemIdentifier = tab.id
+        window?.title = tabView?.selectedTabViewItem?.label ?? ""
+        prefs.settingsPane = tab.rawValue
+        window?.recalculateKeyViewLoop()
     }
 
     /// NSTabView сайзит view таба фреймом, а auto-layout-вью с констрейнтами,
@@ -155,13 +194,14 @@ public final class SettingsWindowController: NSObject {
         let stack = NSStackView()
         stack.orientation = .vertical
         stack.alignment = alignment
-        stack.spacing = 8
-        stack.edgeInsets = NSEdgeInsets(top: 16, left: 20, bottom: 16, right: 20)
+        stack.spacing = 10
+        stack.edgeInsets = NSEdgeInsets(top: 18, left: 28, bottom: 20, right: 28)
         stack.translatesAutoresizingMaskIntoConstraints = false
         let document = FlippedDoc()
         document.translatesAutoresizingMaskIntoConstraints = false
         document.addSubview(stack)
         let scroll = NSScrollView()
+        scroll.drawsBackground = false
         scroll.documentView = document
         scroll.hasVerticalScroller = true
         scroll.borderType = .noBorder
@@ -171,158 +211,164 @@ public final class SettingsWindowController: NSObject {
             stack.trailingAnchor.constraint(equalTo: document.trailingAnchor),
             stack.topAnchor.constraint(equalTo: document.topAnchor),
             stack.bottomAnchor.constraint(equalTo: document.bottomAnchor),
-            document.widthAnchor.constraint(equalTo: scroll.widthAnchor),
+            document.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
         ])
         return (scroll, stack, document)
     }
 
-    private func section(_ title: String, in stack: NSStackView) {
-        let label = NSTextField(labelWithString: title)
-        label.font = .systemFont(ofSize: 13, weight: .semibold)
-        stack.addArrangedSubview(label)
-        stack.setCustomSpacing(4, after: label)
+    private func group(_ title: String, symbol: String, rows: [NSView], in stack: NSStackView) {
+        let header = NSTextField(labelWithString: title)
+        header.font = .preferredFont(forTextStyle: .headline)
+        let icon = NSImageView()
+        icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        icon.contentTintColor = .secondaryLabelColor
+        let heading = NSStackView(views: [icon, header])
+        stack.addArrangedSubview(heading)
+        let box = NSBox()
+        box.titlePosition = .noTitle
+        box.contentViewMargins = NSSize(width: 14, height: 8)
+        let body = NSStackView()
+        body.orientation = .vertical
+        body.alignment = .leading
+        body.spacing = 6
+        box.contentView = body
+        for row in rows {
+            if !body.arrangedSubviews.isEmpty {
+                let rule = NSBox()
+                rule.boxType = .separator
+                body.addArrangedSubview(rule)
+                rule.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true
+            }
+            body.addArrangedSubview(row)
+            row.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true
+        }
+        stack.addArrangedSubview(box)
+        box.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -56).isActive = true
+        stack.setCustomSpacing(18, after: box)
     }
 
-    private func gap(_ v: CGFloat = 14, in stack: NSStackView) {
-        let spacer = NSView()
-        spacer.translatesAutoresizingMaskIntoConstraints = false
-        spacer.heightAnchor.constraint(equalToConstant: v).isActive = true
-        stack.addArrangedSubview(spacer)
-        stack.setCustomSpacing(0, after: spacer)
+    private func hint(_ text: String) -> NSTextField {
+        let label = NSTextField(wrappingLabelWithString: text)
+        label.font = .preferredFont(forTextStyle: .callout)
+        label.textColor = .secondaryLabelColor
+        return label
     }
 
-    /// Строка «подпись слева, контрол справа».
-    @discardableResult
-    private func row(caption: String, view: NSView, in stack: NSStackView,
-                     captionWidth: CGFloat = 250) -> NSStackView {
-        let label = NSTextField(labelWithString: caption)
-        label.translatesAutoresizingMaskIntoConstraints = false
-        view.translatesAutoresizingMaskIntoConstraints = false
-        let h = NSStackView(views: [label, view])
-        h.orientation = .horizontal
-        h.spacing = 8
-        label.widthAnchor.constraint(equalToConstant: captionWidth).isActive = true
-        stack.addArrangedSubview(h)
-        return h
+    private func row(_ caption: String, _ control: NSControl, detail: String? = nil,
+                     range: String? = nil, unit: String? = nil) -> NSStackView {
+        let title = NSTextField(labelWithString: caption)
+        let labels = NSStackView(views: [title])
+        labels.orientation = .vertical
+        labels.alignment = .leading
+        labels.spacing = 2
+        if let detail { labels.addArrangedSubview(hint(detail)) }
+        let line = NSStackView(views: [labels, NSView()])
+        line.spacing = 10
+        line.alignment = .centerY
+        line.heightAnchor.constraint(greaterThanOrEqualToConstant: 26).isActive = true
+        if let range { line.addArrangedSubview(hint(range)) }
+        line.addArrangedSubview(control)
+        control.setAccessibilityLabel([caption, unit].compactMap { $0 }.joined(separator: ", "))
+        control.setAccessibilityHelp(detail ?? range)
+        if let unit {
+            let suffix = NSTextField(labelWithString: unit)
+            suffix.widthAnchor.constraint(equalToConstant: 52).isActive = true
+            line.addArrangedSubview(suffix)
+        }
+        return line
     }
 
     private func numberField(value: Int) -> NSTextField {
         let field = NSTextField(string: String(value))
         field.delegate = self
-        field.widthAnchor.constraint(equalToConstant: 70).isActive = true
+        field.alignment = .right
+        field.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
+        field.widthAnchor.constraint(equalToConstant: 66).isActive = true
         return field
     }
 
-    private func checkbox(_ title: String, action: Selector) -> NSButton {
-        let b = NSButton(checkboxWithTitle: title, target: self, action: action)
-        b.translatesAutoresizingMaskIntoConstraints = false
-        return b
+    private func toggle(_ action: Selector) -> NSSwitch {
+        let control = NSSwitch()
+        control.target = self
+        control.action = action
+        return control
     }
-
-    private static func captionWidth(_ captions: [String]) -> CGFloat {
-        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 13)]
-        return ceil(captions.map { ($0 as NSString).size(withAttributes: attrs).width }.max() ?? 0)
-    }
-
-    // MARK: - Таб General
 
     private func buildGeneralTab() -> NSView {
         let (scroll, stack, _) = makeScrollStack()
+        loginSwitch = toggle(#selector(toggleLogin))
+        mouseSwitch = toggle(#selector(toggleMouse))
+        autoPasteSwitch = toggle(#selector(toggleAutoPaste))
+        group(String(localized: "settings.behavior"), symbol: "cursorarrow.click", rows: [
+            row(String(localized: "Launch at Login"), loginSwitch),
+            row(String(localized: "Middle mouse button → right ⌘"), mouseSwitch),
+            row(String(localized: "Paste immediately after selecting (⌘V)"), autoPasteSwitch,
+                detail: String(localized: "settings.paste.hint"))
+        ], in: stack)
 
-        // General: три чекбокса подряд, без хинтов (ревизия 16)
-        section(String(localized: "General"), in: stack)
-        loginCheckbox = checkbox(String(localized: "Launch at Login"), action: #selector(toggleLogin))
-        stack.addArrangedSubview(loginCheckbox)
-        mouseCheckbox = checkbox(String(localized: "Middle mouse button → right ⌘"), action: #selector(toggleMouse))
-        stack.addArrangedSubview(mouseCheckbox)
-        autoPasteCheckbox = checkbox(String(localized: "Paste immediately after selecting (⌘V)"),
-                                     action: #selector(toggleAutoPaste))
-        stack.addArrangedSubview(autoPasteCheckbox)
-        gap(in: stack)
-
-        // History
-        section(String(localized: "History"), in: stack)
-        // ревизия 19: колонка подписей — по замеру, не харкод 250
-        let captions = [String(localized: "Keep last (10…500)"),
-                        String(localized: "Delete after days (1…365)"),
-                        String(localized: "Show in menu (5…30)"),
-                        String(localized: "Icon toggle duration"),
-                        String(localized: "Turn off below battery % (5…100)")]
-        let cw = Self.captionWidth(captions)
         keepLastField = numberField(value: prefs.historyLimit)
-        row(caption: captions[0], view: keepLastField, in: stack, captionWidth: cw)
         expireDaysField = numberField(value: prefs.historyExpireDays)
-        row(caption: captions[1], view: expireDaysField, in: stack, captionWidth: cw)
         inlineCountField = numberField(value: prefs.menuInlineCount)
-        row(caption: captions[2], view: inlineCountField, in: stack, captionWidth: cw)
-        // ревизия 19: деструктивная очистка — отдельной строкой, а не
-        // в чужой строке «Show in menu»
         let clear = NSButton(title: String(localized: "Clear All History…"), target: self,
                              action: #selector(clearHistory))
-        clear.bezelStyle = .rounded
-        clear.translatesAutoresizingMaskIntoConstraints = false
-        stack.addArrangedSubview(clear)
-        gap(in: stack)
+        clear.hasDestructiveAction = true
+        clear.image = NSImage(systemSymbolName: "trash", accessibilityDescription: nil)
+        clear.imagePosition = .imageLeading
+        group(String(localized: "History"), symbol: "clock.arrow.circlepath", rows: [
+            row(String(localized: "Keep last (10…500)"), keepLastField, range: "10–500", unit: String(localized: "unit.items")),
+            row(String(localized: "Delete after days (1…365)"), expireDaysField, range: "1–365",
+                unit: String(localized: "unit.days")),
+            row(String(localized: "Show in menu (5…30)"), inlineCountField, range: "5–30", unit: String(localized: "unit.items")),
+            NSStackView(views: [NSView(), clear])
+        ], in: stack)
 
-        // Awake
-        section(String(localized: "Awake"), in: stack)
-        durationPopup = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 160, height: 24), pullsDown: false)
+        durationPopup = NSPopUpButton()
         for (label, _) in Self.durations { durationPopup.addItem(withTitle: label) }
         durationPopup.target = self
         durationPopup.action = #selector(durationChanged)
-        row(caption: captions[3], view: durationPopup, in: stack, captionWidth: cw)
         batteryField = numberField(value: prefs.awakeBatteryThreshold)
-        row(caption: captions[4], view: batteryField, in: stack, captionWidth: cw)
-
+        group(String(localized: "settings.awake"), symbol: "cup.and.saucer", rows: [
+            row(String(localized: "Icon toggle duration"), durationPopup),
+            row(String(localized: "Turn off below battery % (5…100)"), batteryField, range: "5–100", unit: "%")
+        ], in: stack)
         return scroll
     }
 
-    // MARK: - Таб Security
+    private let noBlockedApps = NSTextField(labelWithString: String(localized: "security.none"))
 
     private func buildSecurityTab() -> NSView {
-        let (scroll, stack, document) = makeScrollStack()
-
-        // Blocked apps: таблица на всю ширину вкладки (ревизия 16)
-        section(String(localized: "security.blocked.header"), in: stack)
-        let hint = NSTextField(wrappingLabelWithString: String(localized: "security.blocked.hint"))
-        hint.textColor = .secondaryLabelColor
-        stack.addArrangedSubview(hint)
-        hint.widthAnchor.constraint(equalTo: document.widthAnchor, constant: -40).isActive = true
+        let (scroll, stack, _) = makeScrollStack()
         blockedTable = makeBlockedTable()
-        let blockedScroll = NSScrollView()
-        blockedScroll.documentView = blockedTable
-        blockedScroll.hasVerticalScroller = true
-        blockedScroll.translatesAutoresizingMaskIntoConstraints = false
-        // Сначала в иерархию, потом констрейнты против document —
-        // иначе «no common ancestor» (исключение глотается обвязкой
-        // меню и окно молча не показывается)
-        stack.addArrangedSubview(blockedScroll)
-        // ревизия 19: высота по числу строк (с потолком 140), а не
-        // фиксированные 140 с дырой при двух записях
-        blockedScrollHeight = blockedScroll.heightAnchor.constraint(equalToConstant: 140)
+        blockedTable.setAccessibilityLabel(String(localized: "security.blocked.header"))
+        let list = NSScrollView()
+        list.documentView = blockedTable
+        list.hasVerticalScroller = true
+        list.drawsBackground = false
+        blockedTable.backgroundColor = .clear
+        blockedScrollHeight = list.heightAnchor.constraint(equalToConstant: 120)
         blockedScrollHeight.isActive = true
-        blockedScroll.widthAnchor.constraint(equalTo: document.widthAnchor, constant: -40).isActive = true
+        noBlockedApps.textColor = .secondaryLabelColor
+        let apps = NSStackView(views: [list, noBlockedApps])
+        apps.orientation = .vertical
+        apps.alignment = .leading
+        list.widthAnchor.constraint(equalTo: apps.widthAnchor).isActive = true
         addButton = NSButton(title: String(localized: "+ Add running app…"), target: self,
                              action: #selector(addBlockedApp))
-        addButton.bezelStyle = .rounded
-        addButton.translatesAutoresizingMaskIntoConstraints = false
-        stack.addArrangedSubview(addButton)
-        gap(in: stack)
+        addButton.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)
+        addButton.imagePosition = .imageLeading
+        group(String(localized: "security.blocked.header"), symbol: "hand.raised", rows: [
+            hint(String(localized: "security.blocked.hint")), apps,
+            NSStackView(views: [addButton!, NSView()])
+        ], in: stack)
 
-        // Temporary secrets (ревизия 15): чекбокс над полем TTL,
-        // поле дизейблится вместе с тумблером
-        section(String(localized: "security.secrets.header"), in: stack)
-        secretsCheckbox = checkbox(String(localized: "security.secrets.toggle"),
-                                   action: #selector(toggleSecrets))
-        stack.addArrangedSubview(secretsCheckbox)
+        secretsSwitch = toggle(#selector(toggleSecrets))
         secretTTLField = numberField(value: prefs.secretTTLMinutes)
-        row(caption: String(localized: "security.ttl"), view: secretTTLField, in: stack,
-            captionWidth: Self.captionWidth([String(localized: "security.ttl")]))
-        let secretsHint = NSTextField(wrappingLabelWithString: String(localized: "security.secrets.hint"))
-        secretsHint.textColor = .secondaryLabelColor
-        stack.addArrangedSubview(secretsHint)
-        secretsHint.widthAnchor.constraint(equalTo: document.widthAnchor, constant: -40).isActive = true
-
+        group(String(localized: "security.secrets.header"), symbol: "lock", rows: [
+            row(String(localized: "security.secrets.toggle"), secretsSwitch),
+            row(String(localized: "security.ttl"), secretTTLField,
+                range: "5–1440", unit: String(localized: "unit.minutes")),
+            hint(String(localized: "security.secrets.hint"))
+        ], in: stack)
         return scroll
     }
 
@@ -334,7 +380,7 @@ public final class SettingsWindowController: NSObject {
         table.headerView = nil
         table.delegate = self
         table.dataSource = self
-        table.rowHeight = 26
+        table.rowHeight = 34
         table.style = .fullWidth
         return table
     }
@@ -342,55 +388,28 @@ public final class SettingsWindowController: NSObject {
     // MARK: - Таб About
 
     private func buildAboutTab() -> NSView {
-        let (scroll, stack, document) = makeScrollStack(alignment: .centerX)
-
+        let (scroll, stack, _) = makeScrollStack()
         let icon = NSImageView(image: NSApp.applicationIconImage)
-        icon.translatesAutoresizingMaskIntoConstraints = false
         icon.imageScaling = .scaleProportionallyUpOrDown
-        icon.widthAnchor.constraint(equalToConstant: 64).isActive = true
-        icon.heightAnchor.constraint(equalToConstant: 64).isActive = true
-        // декоративная картинка — VoiceOver её пропускает (ревизия 19)
+        icon.widthAnchor.constraint(equalToConstant: 88).isActive = true
+        icon.heightAnchor.constraint(equalToConstant: 88).isActive = true
         icon.setAccessibilityHidden(true)
-        stack.addArrangedSubview(icon)
-
         let name = NSTextField(labelWithString: String(localized: "ClipMouse"))
-        name.font = .systemFont(ofSize: 15, weight: .semibold)
-        stack.addArrangedSubview(name)
-
+        name.font = .preferredFont(forTextStyle: .title1)
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
-        stack.addArrangedSubview(NSTextField(
-            labelWithString: String(format: String(localized: "about.version"), version)))
-
-        let tagline = NSTextField(labelWithString: String(localized: "about.tagline"))
-        tagline.textColor = .secondaryLabelColor
-        stack.addArrangedSubview(tagline)
-
-        let github = NSButton(title: String(localized: "GitHub"), target: self,
-                              action: #selector(openRepo))
-        github.bezelStyle = .rounded
-        stack.addArrangedSubview(github)
-
-        let license = NSTextField(labelWithString: String(localized: "MIT License"))
-        license.font = .systemFont(ofSize: 10)
-        license.textColor = .tertiaryLabelColor
-        stack.addArrangedSubview(license)
-        stack.setCustomSpacing(16, after: license)
-
-        let separator = NSBox()
-        separator.boxType = .separator
-        separator.translatesAutoresizingMaskIntoConstraints = false
-        stack.addArrangedSubview(separator)
-        separator.widthAnchor.constraint(equalTo: document.widthAnchor, constant: -80).isActive = true
-        stack.setCustomSpacing(12, after: separator)
-
-        // Shortcuts: список пар «модификаторы — описание»
-        let header = NSTextField(labelWithString: String(localized: "about.shortcuts.header"))
-        header.font = .systemFont(ofSize: 13, weight: .semibold)
-        let headerRow = NSStackView(views: [header])
-        headerRow.translatesAutoresizingMaskIntoConstraints = false
-        stack.addArrangedSubview(headerRow)
-        headerRow.widthAnchor.constraint(equalTo: document.widthAnchor, constant: -80).isActive = true
-        stack.setCustomSpacing(4, after: headerRow)
+        let info = NSStackView(views: [name, NSTextField(labelWithString: String(localized: "about.tagline")),
+            hint(String(format: String(localized: "about.version"), version) + " · " + String(localized: "MIT License"))])
+        info.orientation = .vertical
+        info.alignment = .leading
+        info.spacing = 4
+        let github = NSButton(title: String(localized: "GitHub"), target: self, action: #selector(openRepo))
+        github.image = NSImage(systemSymbolName: "arrow.up.right", accessibilityDescription: nil)
+        github.imagePosition = .imageTrailing
+        let intro = NSStackView(views: [icon, info, NSView(), github])
+        intro.spacing = 16
+        stack.addArrangedSubview(intro)
+        intro.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -56).isActive = true
+        stack.setCustomSpacing(26, after: intro)
         let pairs: [(sym: String, desc: String)] = [
             ("⌘⇧V", String(localized: "about.shortcuts.history")),
             ("⌘⇧B", String(localized: "about.shortcuts.snippets")),
@@ -400,57 +419,26 @@ public final class SettingsWindowController: NSObject {
             (String(localized: "about.keys.save"), String(localized: "about.shortcuts.saveSnippet")),
             ("⌘,", String(localized: "about.shortcuts.settings"))
         ]
-        let mono = NSFont.monospacedSystemFont(ofSize: 12, weight: .semibold)
-        let keyWidth = ceil(pairs.map {
-            ($0.sym as NSString).size(withAttributes: [.font: mono]).width
-        }.max() ?? 0)
-        for pair in pairs {
-            let (row, widthMatch) = shortcutRow(pair.sym, desc: pair.desc,
-                                                keyWidth: keyWidth, document: document)
-            stack.addArrangedSubview(row)
-            // Констрейнт против document активируется после добавления
-            // строки в иерархию — иначе «no common ancestor»
-            widthMatch.isActive = true
+        let rows = pairs.map { pair in
+            let key = NSTextField(labelWithString: pair.sym)
+            key.font = .systemFont(ofSize: 13, weight: .medium)
+            return NSStackView(views: [NSTextField(labelWithString: pair.desc), NSView(), key])
         }
-
+        group(String(localized: "about.shortcuts.header"), symbol: "keyboard", rows: rows, in: stack)
         return scroll
-    }
-
-    /// Строка шортката: символы правой колонкой замеренной ширины,
-    /// описание — вторичным цветом.
-    /// Констрейнт ширины против document создаётся неактивным: его
-    /// активирует вызывающий после добавления строки в иерархию.
-    private func shortcutRow(_ sym: String, desc: String, keyWidth: CGFloat,
-                             document: NSView)
-        -> (row: NSView, widthMatch: NSLayoutConstraint) {
-        let symLabel = NSTextField(labelWithString: sym)
-        symLabel.font = .monospacedSystemFont(ofSize: 12, weight: .semibold)
-        symLabel.alignment = .right
-        symLabel.translatesAutoresizingMaskIntoConstraints = false
-        symLabel.widthAnchor.constraint(equalToConstant: keyWidth).isActive = true
-        let descLabel = NSTextField(labelWithString: desc)
-        descLabel.textColor = .secondaryLabelColor
-        let rowStack = NSStackView(views: [symLabel, descLabel])
-        rowStack.orientation = .horizontal
-        rowStack.spacing = 12
-        rowStack.translatesAutoresizingMaskIntoConstraints = false
-        // Не активировать здесь: rowStack ещё не в иерархии
-        let widthMatch = rowStack.widthAnchor.constraint(equalTo: document.widthAnchor,
-                                                         constant: -80)
-        return (rowStack, widthMatch)
     }
 
     // MARK: - Синхронизация
 
     private func syncFromPrefs() {
-        loginCheckbox.state = SMAppService.mainApp.status == .enabled ? .on : .off
-        mouseCheckbox.state = prefs.mouseEnabled ? .on : .off
-        autoPasteCheckbox.state = prefs.pasteAutoAfterSelect ? .on : .off
+        loginSwitch.state = SMAppService.mainApp.status == .enabled ? .on : .off
+        mouseSwitch.state = prefs.mouseEnabled ? .on : .off
+        autoPasteSwitch.state = prefs.pasteAutoAfterSelect ? .on : .off
         keepLastField.stringValue = String(prefs.historyLimit)
         expireDaysField.stringValue = String(prefs.historyExpireDays)
         inlineCountField.stringValue = String(prefs.menuInlineCount)
         batteryField.stringValue = String(prefs.awakeBatteryThreshold)
-        secretsCheckbox.state = prefs.temporarySecretsEnabled ? .on : .off
+        secretsSwitch.state = prefs.temporarySecretsEnabled ? .on : .off
         secretTTLField.isEnabled = prefs.temporarySecretsEnabled
         secretTTLField.stringValue = String(prefs.secretTTLMinutes)
         if let idx = Self.durations.firstIndex(where: { $0.1 == prefs.awakeDefaultDuration }) {
@@ -471,13 +459,10 @@ public final class SettingsWindowController: NSObject {
             return (bundle, name, icon)
         }
         blockedTable.reloadData()
-        // ревизия 19: таблица сайзится к числу строк (потолок 140,
-        // минимум — одна строка), анимированно при add/remove
+        noBlockedApps.isHidden = !blockedData.isEmpty
+        blockedTable.enclosingScrollView?.isHidden = blockedData.isEmpty
         let pitch = blockedTable.rowHeight + blockedTable.intercellSpacing.height
-        let target = min(140, max(pitch, CGFloat(blockedData.count) * pitch))
-        NSAnimationContext.runAnimationGroup { _ in
-            blockedScrollHeight.animator().constant = target
-        }
+        blockedScrollHeight.constant = min(180, max(pitch, CGFloat(blockedData.count) * pitch))
     }
 
     // MARK: - Действия
@@ -487,20 +472,20 @@ public final class SettingsWindowController: NSObject {
     }
 
     @objc private func toggleLogin() {
-        let on = loginCheckbox.state == .on
+        let on = loginSwitch.state == .on
         do {
             if on {
                 try SMAppService.mainApp.register()
                 if SMAppService.mainApp.status == .requiresApproval {
                     SMAppService.openSystemSettingsLoginItems()
-                    loginCheckbox.state = .mixed
+                    loginSwitch.state = .off
                 }
             } else {
                 try SMAppService.mainApp.unregister()
             }
         } catch {
             Log.app.error("SMAppService: \(error.localizedDescription, privacy: .public)")
-            loginCheckbox.state = SMAppService.mainApp.status == .enabled ? .on : .off
+            loginSwitch.state = SMAppService.mainApp.status == .enabled ? .on : .off
             // Молчаливый откат галочки — тупик «приложение сломано»:
             // показываем причину и подсказку (ревью публикации)
             let alert = NSAlert()
@@ -516,19 +501,19 @@ public final class SettingsWindowController: NSObject {
     var onMouseToggle: ((Bool) -> Void)?
 
     @objc private func toggleMouse() {
-        let on = mouseCheckbox.state == .on
+        let on = mouseSwitch.state == .on
         prefs.setMouseEnabled(on)
         onMouseToggle?(on)
     }
 
     @objc private func toggleAutoPaste() {
-        prefs.setPasteAutoAfterSelect(autoPasteCheckbox.state == .on)
+        prefs.setPasteAutoAfterSelect(autoPasteSwitch.state == .on)
     }
 
     /// Ревизия 15: тумблер временного хранения секретов; поле TTL
     /// дизейблится вместе с тумблером.
     @objc private func toggleSecrets() {
-        let on = secretsCheckbox.state == .on
+        let on = secretsSwitch.state == .on
         prefs.setTemporarySecretsEnabled(on)
         secretTTLField.isEnabled = on
     }
@@ -539,6 +524,15 @@ public final class SettingsWindowController: NSObject {
         prefs.setAwakeDefaultDuration(Self.durations[idx].1)
     }
 
+    static func clearAlert(count: Int) -> NSAlert {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Clear History")
+        alert.informativeText = String(format: String(localized: "clear.history.confirm"), count)
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.addButton(withTitle: String(localized: "Delete")).hasDestructiveAction = true
+        return alert
+    }
+
     /// Очистка истории: алерт с числом записей, дамп в Backups (3 последних),
     /// физическое удаление (§9 Фаза 1 + ревизия 9: живёт в настройках).
     @objc private func clearHistory() {
@@ -546,12 +540,8 @@ public final class SettingsWindowController: NSObject {
         Task { @MainActor in
             do {
                 let snapshot = try await store.clearSnapshot()
-                guard !snapshot.isEmpty else { return }
-                let alert = NSAlert()
-                alert.messageText = String(localized: "Clear History")
-                alert.informativeText = String(format: String(localized: "clear.history.confirm"), snapshot.count)
-                alert.addButton(withTitle: String(localized: "Cancel"))
-                alert.addButton(withTitle: String(localized: "Delete"))
+                guard !snapshot.isEmpty else { Toast.show(String(localized: "History is empty")); return }
+                let alert = Self.clearAlert(count: snapshot.count)
                 guard alert.runModal() == .alertSecondButtonReturn else { return }
                 let directory = URL(fileURLWithPath: ClipStore.defaultDatabasePath())
                     .deletingLastPathComponent().appendingPathComponent("Backups")
@@ -581,6 +571,7 @@ public final class SettingsWindowController: NSObject {
                                   action: #selector(blockPicked), keyEquivalent: "")
             item.target = self
             item.representedObject = app.bundleIdentifier
+            item.state = prefs.blockedSources.contains(app.bundleIdentifier ?? "") ? .on : .off
             item.image = app.icon
             item.image?.size = NSSize(width: 16, height: 16)
             menu.addItem(item)
@@ -619,8 +610,9 @@ extension SettingsWindowController: NSTextFieldDelegate {
         if let value, (field === keepLastField && value < limit) || (field === expireDaysField && value < days) {
             let alert = NSAlert()
             alert.messageText = String(localized: "history.reduce")
+            alert.informativeText = String(localized: "history.warning")
             alert.addButton(withTitle: String(localized: "Cancel"))
-            alert.addButton(withTitle: String(localized: "history.apply"))
+            alert.addButton(withTitle: String(localized: "history.apply")).hasDestructiveAction = true
             guard alert.runModal() == .alertSecondButtonReturn else {
                 field.stringValue = String(field === keepLastField ? limit : days)
                 return
@@ -672,11 +664,15 @@ extension SettingsWindowController: NSTableViewDataSource, NSTableViewDelegate {
                                            accessibilityDescription: nil)
         icon.translatesAutoresizingMaskIntoConstraints = false
         let label = NSTextField(labelWithString: entry.name)
-        label.font = .systemFont(ofSize: 12)
+        label.lineBreakMode = .byTruncatingTail
+        label.maximumNumberOfLines = 1
+        label.toolTip = entry.bundle
         label.translatesAutoresizingMaskIntoConstraints = false
         let remove = NSButton(title: "−", target: self, action: #selector(removeBlockedRow(_:)))
         remove.bezelStyle = .rounded
-        remove.controlSize = .small
+        remove.image = NSImage(systemSymbolName: "minus.circle", accessibilityDescription: nil)
+        remove.imagePosition = .imageOnly
+        remove.isBordered = false
         remove.translatesAutoresizingMaskIntoConstraints = false
         remove.toolTip = String(localized: "Remove from the list")
         // VoiceOver читает смысл действия, а не «minus» (ревизия 19)

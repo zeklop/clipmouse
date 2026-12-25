@@ -2,15 +2,15 @@
 
 /* App lifecycle */
 "Welcome to ClipMouse" = "Welcome to ClipMouse";
-"onboarding.text" = "Allow clipboard access to save your history. In System Settings → Privacy & Security → Clipboard, choose “Always Allow” for ClipMouse.\n\nEnable Accessibility for automatic paste and middle-button remapping.";
-"Open Privacy Settings…" = "Open Privacy Settings…";
+"onboarding.text" = "Click the scissors in the menu bar to open your history. Choose an item, then press ⌘V to paste it.";
+"Open Privacy Settings…" = "Clipboard Settings…";
 "OK" = "OK";
 "ClipMouse failed to start" = "ClipMouse failed to start";
 
 /* Menu — History */
 "History is empty" = "History is empty";
-"Right-click a clip to save it as a snippet" = "Right-click text to save a snippet";
-"Temporary — looks like a secret, will be deleted automatically" = "Temporary — looks like a secret, will be deleted automatically";
+"Right-click a clip to save it as a snippet" = "Right-click text to open the snippet editor";
+"Temporary — looks like a secret, will be deleted automatically" = "This temporary item will be deleted automatically.";
 
 /* Menu — Awake durations */
 "5 min" = "5 min";
@@ -25,46 +25,44 @@
 /* Menu — Awake */
 "Turn Off" = "Turn Off";
 "KeepingYouAwake is running" = "KeepingYouAwake is running";
-"awake.remaining" = "Awake: %@ left";
-"Awake: indefinite" = "Awake: indefinite";
+"awake.remaining" = "Awake · %@ left";
+"Awake: indefinite" = "Awake indefinitely";
 "awake.pill.hours" = "%dh";
-"awake.row.off" = "Awake: off";
-"awake.otherDurations" = "Other durations";
-"awake.ax.stop" = "Turn off";
+"awake.row.off" = "Awake is off";
+"awake.otherDurations" = "Awake Timer";
+"awake.ax.stop" = "Turn Off Awake";
 
 /* Menu — Snippets (paste only, management lives in Settings) */
 "Manage Snippets…" = "Manage Snippets…";
 
 /* Menu — Bottom */
-"Search…" = "Search…";
+"Search…" = "Search History…";
 "Settings…" = "Settings…";
 "Quit" = "Quit";
 "Hotkey is taken by another application" = "Hotkey is taken by another application";
 "Karabiner is running" = "Karabiner is running";
-"Remap off: no accessibility access" = "Remap off: no accessibility access";
+"Remap off: no accessibility access" = "Set Up Middle Click…";
 
 /* Snippet dialogs */
-"Add a category first." = "Add a category first.";
-"New Category" = "New Category";
+"Add a category first." = "Use the button on the left to create your first folder.";
+"New Category" = "New Folder";
 "Save" = "Save";
-"delete.category" = "Delete category \"%@\"?";
-"delete.category.snippets" = "Snippets to delete — %d";
-"Delete the category and its snippets" = "Delete the category and its snippets";
+"delete.category" = "Delete “%@”?";
+"delete.category.snippets" = "All snippets in this folder (%d) will also be deleted. You can’t undo this action.";
+"Delete the category and its snippets" = "Delete folder and all its snippets";
 "Delete" = "Delete";
 "Cancel" = "Cancel";
 "Add Snippet" = "Add Snippet";
 "Edit Snippet" = "Edit Snippet";
 "Title" = "Title";
-"Content" = "Content";
-"Insert placeholder…" = "Insert placeholder…";
+"Content" = "Text";
+"Insert placeholder…" = "Insert Placeholder";
 
 /* Search */
-"Search clipboard history" = "Search clipboard history";
-"No clips" = "No clips";
-"No clips yet" = "Copy text in Notes to get started.";
-"Nothing found" = "Nothing found";
-"never.save.from" = "Never save from \"%@\"";
-"temporary.label" = "temporary";
+"Search clipboard history" = "Search by text or app";
+"No clips yet" = "Your history is empty. Copy some text to get started.";
+"Nothing found" = "No matches. Try a different search.";
+"never.save.from" = "Exclude “%@” from History";
 
 /* Settings — tabs and sections */
 "General" = "General";
@@ -75,38 +73,38 @@
 "Awake" = "Awake";
 
 /* Settings — General */
-"Launch at Login" = "Launch at Login";
-"Middle mouse button → right ⌘" = "Middle mouse button → right ⌘";
-"Keep last (10…500)" = "History size (10–500)";
-"Delete after days (1…365)" = "Keep unused items for (days, 1–365)";
-"Show in menu (5…30)" = "Show in menu (5…30)";
-"Clear All History…" = "Clear All History…";
-"Paste immediately after selecting (⌘V)" = "Paste immediately after selecting (⌘V)";
+"Launch at Login" = "Open at login";
+"Middle mouse button → right ⌘" = "Use the middle mouse button as the right Command key";
+"Keep last (10…500)" = "History limit";
+"Delete after days (1…365)" = "Remove unused items after";
+"Show in menu (5…30)" = "Menu limit";
+"Clear All History…" = "Clear History…";
+"Paste immediately after selecting (⌘V)" = "Paste automatically after selection";
 
 /* Settings — Awake */
-"Icon toggle duration" = "Right-click timer";
-"Turn off below battery % (5…100)" = "Battery cutoff, % (5–100)";
+"Icon toggle duration" = "Right-click timer duration";
+"Turn off below battery % (5…100)" = "Turn off when battery drops to";
 
 /* Settings — Snippets tab */
-"Categories" = "Categories";
-"snippets.in.folder" = "Snippets in \"%@\"";
-"+ Add" = "+ Add";
+"Categories" = "Folders";
+"snippets.in.folder" = "%@";
+"+ Add" = "New Snippet";
 "Edit…" = "Edit…";
-"snippet.delete.confirm" = "Delete snippet \"%@\"?";
+"snippet.delete.confirm" = "Delete the snippet “%@”?";
 
 /* Settings — Security tab */
-"+ Add running app…" = "+ Add running app…";
+"+ Add running app…" = "Choose a Running App…";
 "Remove from the list" = "Remove from the list";
-"security.blocked.header" = "Blocked apps";
-"security.blocked.hint" = "ClipMouse skips new items from these apps. Existing history stays in place.";
-"security.secrets.header" = "Temporary secrets";
-"security.secrets.toggle" = "Auto-delete likely passwords and tokens";
-"security.ttl" = "Keep for 5–1440 minutes";
-"security.secrets.hint" = "Detection can miss sensitive text. Turn this off to keep new items under your usual history settings.";
+"security.blocked.header" = "Excluded Apps";
+"security.blocked.hint" = "ClipMouse skips new items from these apps. Items already in your history stay there.";
+"security.secrets.header" = "Passwords and Tokens";
+"security.secrets.toggle" = "Hide and automatically delete likely passwords and tokens";
+"security.ttl" = "Delete after";
+"security.secrets.hint" = "ClipMouse may miss some passwords. When this setting is off, new items follow your regular history limits.";
 
 /* Settings — About tab */
 "about.version" = "Version %@";
-"about.tagline" = "Clipboard history, snippets and Awake";
+"about.tagline" = "Clipboard history, snippets, and the Awake timer";
 "GitHub" = "GitHub";
 "MIT License" = "MIT License";
 "about.shortcuts.header" = "Default shortcuts";
@@ -115,26 +113,23 @@
 "about.shortcuts.awake" = "Toggle Awake";
 "about.shortcuts.plain" = "Use plain text";
 "about.shortcuts.posix" = "Use file paths";
-"about.shortcuts.saveSnippet" = "Save as a snippet";
+"about.shortcuts.saveSnippet" = "Open text in the snippet editor";
 "about.shortcuts.settings" = "Open settings from the menu";
-
-/* Settings — Footer and window */
-"ClipMouse Settings" = "ClipMouse Settings";
 
 /* Settings — Alerts */
 "Launch at Login failed" = "Launch at Login failed";
 "login.failed.hint" = "ClipMouse must be in /Applications for this option to work.";
-"Clear History" = "Clear History";
-"clear.history.confirm" = "Items to delete — %d. Only regular items will be backed up in ClipMouse/Backups. Temporary items will be deleted without a backup.";
+"Clear History" = "Clear all history?";
+"clear.history.confirm" = "Items to delete: %d. ClipMouse backs up regular items in ClipMouse/Backups. Temporary items can’t be recovered.";
 
 /* Paster */
-"Press ⌘V manually" = "Press ⌘V manually";
+"Press ⌘V manually" = "Copied. Press ⌘V to paste.";
 
 /* Permissions */
 "Accessibility permission is stale" = "Accessibility is off for ClipMouse";
-"permissions.stale.info" = "To use automatic paste or middle-button remapping, allow ClipMouse in System Settings → Privacy & Security → Accessibility. Choose Later to keep copying manually.";
-"Request" = "Request";
-"Open Settings" = "Open Settings";
+"permissions.stale.info" = "Turn on ClipMouse in Accessibility settings to use automatic paste and middle-button remapping. You can still paste with ⌘V.";
+"Request" = "Request Access";
+"Open Settings" = "Open System Settings…";
 "Later" = "Later";
 
 /* Clip preview */
@@ -147,28 +142,57 @@
 "Save as Snippet…" = "Save as Snippet…";
 
 /* Snippets tab: category selected but empty */
-"No snippets yet" = "No snippets yet";
+"No snippets yet" = "No snippets in this folder yet.";
 "database.start.failed" = "Couldn’t open the history and snippets database. Check disk space and access, then reopen ClipMouse. The database was not replaced.";
 "clear.failed" = "History changed or the backup failed. Nothing was deleted. Try again.";
 "paste.unavailable" = "Item unavailable in this format";
-"paste.failed" = "Clipboard changed or unavailable";
-"temporary.hidden" = "Temporary item · Hidden";
-"snippet.permanent" = "Snippets are kept until you delete them. Continue?";
+"paste.failed" = "Clipboard changed or unavailable. Select the item again.";
+"temporary.hidden" = "Temporary item hidden";
+"snippet.permanent" = "Open this temporary item in the editor?";
 "change.failed" = "Couldn’t save changes";
-"history.failed" = "Couldn’t load history";
+"history.failed" = "Couldn’t load history. Reopen search to try again.";
 "snippet.remove" = "Delete snippet";
-"snippet.replace" = "Discard the current draft?";
-"snippet.discard" = "Discard";
-"awake.battery" = "Battery level too low for Awake";
+"snippet.replace" = "Discard unsaved changes?";
+"snippet.discard" = "Discard Changes";
+"awake.battery" = "Battery too low to start Awake";
 "awake.failed" = "Couldn’t start Awake";
-"history.reduce" = "Shortening history can permanently delete older items. Apply this change?";
+"history.reduce" = "Shorten history?";
 "history.apply" = "Apply";
 "clip.text" = "Text";
 "clip.files" = "Files";
-"about.keys.awake" = "Right-click or ⌥-click";
+"about.keys.awake" = "Right-click or ⌥-click the icon";
 "about.keys.save" = "Right-click text";
-"about.keys.plain" = "⌥ in search";
-"about.keys.posix" = "⌘ in search";
+"about.keys.plain" = "⌥↩ in search";
+"about.keys.posix" = "⌘↩ in search";
 "clip.copy" = "Copy to clipboard";
-"clip.paste" = "Paste into the active app";
+"clip.paste" = "Try to paste into the active app";
 "snippet.busy" = "Saving a snippet. Try again in a moment.";
+"settings.behavior" = "Startup and Controls";
+"settings.paste.hint" = "When off, ClipMouse copies the item. Press ⌘V to paste it.";
+"settings.awake" = "Awake — Keep the Display On";
+"unit.items" = "items";
+"unit.days" = "days";
+"unit.minutes" = "min";
+"security.none" = "No excluded apps";
+"history.warning" = "Older items outside the new limit will be permanently deleted.";
+"folder.add" = "Folder";
+"folder.new" = "New Folder";
+"snippet.storage" = "Snippets stay on this Mac until you delete them.";
+"snippet.keep" = "Keep Editing";
+"snippet.warning" = "The editor will show the full text. Drafts and saved snippets don’t expire.";
+"snippet.open" = "Open Editor";
+"awake.off" = "Off";
+"status.hint" = "ClipMouse · Right-click or ⌥-click to start Awake";
+"search.title" = "Search History";
+"search.copy" = "↩  Copy";
+"search.paste" = "↩  Paste";
+"search.keys" = "↑↓  Select    ⌥↩  Text    ⌘↩  Path";
+"paste.busy" = "Wait for the current paste to finish";
+"paste.missing" = "This item is no longer available";
+"welcome.clipboard" = "Clipboard";
+"welcome.history" = "Allow ClipMouse to read the clipboard to keep a local history. Choose “Always Allow” in privacy settings.";
+"welcome.ax" = "Accessibility";
+"welcome.optional" = "Enable this for automatic paste and middle-button remapping. You can do this later.";
+"snippets.failed" = "Couldn’t load snippets";
+"history.menu.failed" = "Couldn’t load history";
+"paste.changed" = "Clipboard changed. Automatic paste canceled.";

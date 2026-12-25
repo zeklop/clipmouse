@@ -1,14 +1,7 @@
 import AppKit
 
-/// Строка Awake в меню (ревизия 20, ревизия 21): плашка с заголовком «Awake»,
-/// меткой остатка «ЧЧ:мм» и пилюлями 1–5 ч (при активном кофеине — с заливкой
-/// активной и красной стоп-пилюлей). Клики не закрывают меню — строка
-/// обновляется на месте через updateState (у пункта action = nil, AppKit сам
-/// ничего не выполняет — дублирования нет). Дополнительные длительности —
-/// соседним пунктом «Другие интервалы ▸» (нативное подменю, оно закрывает
-/// меню — стандартное поведение). NSMenu не автосайзит кастомные view —
-/// вся геометрия вручную фреймами, без auto-layout. Образец ввода —
-/// ClipItemView в MenuBuilder.swift.
+/// Кнопки рисует AppKit. Ввод остаётся у одной строки NSMenu, чтобы выбор
+/// и перезапуск таймера не завершали отслеживание меню.
 final class AwakeRowView: NSView {
 
     // MARK: - Колбэки и состояние
@@ -16,7 +9,7 @@ final class AwakeRowView: NSView {
     /// Метка остатка «ЧЧ:мм»; перерисовка только при смене значения —
     /// метка меняется раз в минуту, тик приходит чаще.
     var remainingLabel: String? {
-        didSet { if remainingLabel != oldValue { needsDisplay = true } }
+        didSet { if remainingLabel != oldValue { syncControls() } }
     }
     /// Клик по часовой пилюле, включая активную (перезапуск на ту же длительность)
     var onPick: (@MainActor (Int) -> Void)?
@@ -34,178 +27,79 @@ final class AwakeRowView: NSView {
         self.activeSeconds = activeSeconds
         self.isActive = isActive
         super.init(frame: .zero)
+        title.font = .systemFont(ofSize: 13, weight: .semibold)
+        countdown.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
+        stop.image = NSImage(systemSymbolName: "stop.fill", accessibilityDescription: nil)
+        stop.imagePosition = .imageOnly
+        stop.toolTip = String(localized: "awake.ax.stop")
+        for seconds in hourSteps {
+            let button = NSButton(title: pillTitle(seconds), target: nil, action: nil)
+            button.setButtonType(.pushOnPushOff)
+            timers.append(button)
+        }
+        for view in [cup, title, countdown, stop] + timers {
+            view.setAccessibilityHidden(true)
+            addSubview(view)
+        }
+        syncControls()
     }
 
-    /// Обновить состояние на месте (ревизия 21: меню не закрывается по клику —
-    /// строка сама перерисовывается: заливка активной пилюли, стоп-пилюля,
-    /// метка остатка).
     func updateState(isActive: Bool, activeSeconds: Int?, remainingLabel: String?) {
         self.isActive = isActive
         self.activeSeconds = activeSeconds
         self.remainingLabel = remainingLabel
-        needsDisplay = true
+        syncControls()
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("не используется") }
 
-    // MARK: - Геометрия (константы по ТЗ §3.2)
+    private let title = NSTextField(labelWithString: String(localized: "Awake"))
+    private let countdown = NSTextField(labelWithString: "")
+    private let cup = NSImageView()
+    private let stop = NSButton()
+    private var timers: [NSButton] = []
 
-    private static let inset: CGFloat = 10
-    private static let rowHeight: CGFloat = 24
-    private static let pillHeight: CGFloat = 16
-    private static let pillGap: CGFloat = 4
-    private static let pillPadding: CGFloat = 7
-    private static let stopPadding: CGFloat = 6
-    private static let stopGap: CGFloat = 10 // стоп отделена от часовых сильнее
-    private static let labelGap: CGFloat = 8   // заголовок → метка остатка
-    private static let pillsGap: CGFloat = 12  // заголовок/метка → пилюли
-    private static let minWidth: CGFloat = 280 // menu.minimumWidth
-
-    private static let titleFont = NSFont.systemFont(
-        ofSize: NSFont.menuFont(ofSize: 0).pointSize, weight: .medium)
-    private static let labelFont = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
-    private static let pillFont = NSFont.systemFont(ofSize: 11, weight: .medium)
-
-    /// Эталон ширины метки: фиксированная «00:00» с monospaced digits, чтобы
-    /// фрейм не менялся на ходу (считать по текущему остатку нельзя)
-    private static let labelReference = "00:00" as NSString
-
-    override var intrinsicContentSize: NSSize {
-        let titleWidth = ceil((Self.rowTitle as NSString).size(
-            withAttributes: [.font: Self.titleFont]).width)
-        var width = Self.inset + titleWidth
-        let labelWidth = ceil(Self.labelReference.size(withAttributes: [.font: Self.labelFont]).width)
-        width += Self.labelGap + labelWidth
-        width += Self.pillsGap + pillsTotalWidth() + Self.inset
-        return NSSize(width: max(width, Self.minWidth), height: Self.rowHeight)
+    private func syncControls() {
+        cup.image = NSImage(systemSymbolName: isActive ? "cup.and.saucer.fill" : "cup.and.saucer",
+                            accessibilityDescription: nil)
+        cup.contentTintColor = isActive ? .systemOrange : .secondaryLabelColor
+        countdown.stringValue = isActive ? (remainingLabel ?? "∞") : String(localized: "awake.off")
+        stop.isHidden = !isActive
+        for (seconds, button) in zip(hourSteps, timers) {
+            button.state = isActive && seconds == activeSeconds ? .on : .off
+        }
+        needsLayout = true
     }
-
-    private static let rowTitle = String(localized: "Awake")
 
     private func pillTitle(_ seconds: Int) -> String {
         String(format: String(localized: "awake.pill.hours"), seconds / 3600)
     }
 
-    private func hourPillWidth(_ seconds: Int) -> CGFloat {
-        ceil((pillTitle(seconds) as NSString).size(
-            withAttributes: [.font: Self.pillFont]).width) + 2 * Self.pillPadding
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: 188 + 46 * CGFloat(hourSteps.count), height: 44)
     }
 
-    private var stopIcon: NSImage? { MenuBuilder.tintedSymbol("stop.fill", color: .white) }
-
-    private var stopPillWidth: CGFloat {
-        guard let icon = stopIcon else { return 0 }
-        return ceil(icon.size.width) + 2 * Self.stopPadding
-    }
-
-    private func pillsTotalWidth() -> CGFloat {
-        var w: CGFloat = 0
-        for step in hourSteps { w += hourPillWidth(step) + Self.pillGap }
-        w += Self.stopGap + stopPillWidth + Self.pillGap
-        return max(w - Self.pillGap, 0)
-    }
-
-    /// Единственный источник прямоугольников пилюль — и для draw, и для
-    /// hit-теста. Прижаты к правому краю; часовые всегда занимают одно и то
-    /// же место (ревизия 21), стоп-пилюля дорастает слева от них с
-    /// увеличенным зазором и при появлении/исчезновении их не сдвигает.
     private func pillRects() -> (hours: [(seconds: Int, rect: NSRect)], stop: NSRect?) {
-        let pillY = bounds.midY - Self.pillHeight / 2
-        var x = max(bounds.width, intrinsicContentSize.width) - Self.inset
-        var hours: [(seconds: Int, rect: NSRect)] = []
-        for step in hourSteps.reversed() {
-            let w = hourPillWidth(step)
-            x -= w
-            hours.append((step, NSRect(x: x, y: pillY, width: w, height: Self.pillHeight)))
-            x -= Self.pillGap
+        let start = bounds.width - 12 - 46 * CGFloat(hourSteps.count)
+        let hours = hourSteps.enumerated().map { index, seconds in
+            (seconds, NSRect(x: start + CGFloat(index) * 46, y: 8, width: 44, height: 28))
         }
-        var stopRect: NSRect? = nil
-        if isActive {
-            x -= Self.stopGap
-            x -= stopPillWidth
-            stopRect = NSRect(x: x, y: pillY, width: stopPillWidth, height: Self.pillHeight)
-        }
-        return (hours.reversed(), stopRect)
+        return (hours, isActive ? NSRect(x: start - 40, y: 8, width: 34, height: 28) : nil)
     }
 
-    // MARK: - Отрисовка
-
-    override func draw(_ dirtyRect: NSRect) {
-        let highlighted = enclosingMenuItem?.isHighlighted ?? false
-
-        // фон строки; при наведении поверх — системная подсветка выбора (как в ClipItemView)
-        (isActive ? NSColor.systemOrange.withAlphaComponent(0.16)
-                  : NSColor.controlAccentColor.withAlphaComponent(0.10)).setFill()
-        bounds.fill()
-        if highlighted {
-            NSColor.selectedContentBackgroundColor.setFill()
-            bounds.fill()
-        }
-
-        // акцентная полоса 3 pt по левому краю
-        (isActive ? NSColor.systemOrange : NSColor.controlAccentColor).setFill()
-        NSRect(x: bounds.minX, y: bounds.minY, width: 3, height: bounds.height).fill()
-
-        // заголовок
-        let titleColor: NSColor = highlighted
-            ? .selectedMenuItemTextColor
-            : (isActive ? .systemOrange : .labelColor)
-        let titleAttrs: [NSAttributedString.Key: Any] = [
-            .font: Self.titleFont, .foregroundColor: titleColor,
-        ]
-        let titleX = Self.inset
-        let titleSize = (Self.rowTitle as NSString).size(withAttributes: titleAttrs)
-        (Self.rowTitle as NSString).draw(
-            at: NSPoint(x: titleX, y: bounds.midY - titleSize.height / 2), withAttributes: titleAttrs)
-
-        // метка остатка
-        if isActive, let label = remainingLabel {
-            let labelAttrs: [NSAttributedString.Key: Any] = [
-                .font: Self.labelFont,
-                .foregroundColor: highlighted ? NSColor.selectedMenuItemTextColor : NSColor.secondaryLabelColor,
-            ]
-            let size = (label as NSString).size(withAttributes: labelAttrs)
-            (label as NSString).draw(
-                at: NSPoint(x: titleX + titleSize.width + Self.labelGap,
-                            y: bounds.midY - size.height / 2),
-                withAttributes: labelAttrs)
-        }
-
-        // пилюли
+    override func layout() {
+        super.layout()
+        cup.frame = NSRect(x: 14, y: 12, width: 20, height: 20)
+        title.frame = NSRect(x: 40, y: 13, width: 50, height: 18)
+        countdown.frame = NSRect(x: 94, y: 13, width: 42, height: 18)
         let rects = pillRects()
-        for (seconds, rect) in rects.hours {
-            let active = isActive && seconds == activeSeconds
-            let path = NSBezierPath(roundedRect: rect, xRadius: 8, yRadius: 8)
-            let textColor: NSColor
-            if active {
-                NSColor.systemOrange.setFill()
-                path.fill()
-                textColor = .black
-            } else {
-                NSColor.separatorColor.setStroke()
-                path.lineWidth = 1
-                path.stroke()
-                textColor = highlighted ? .selectedMenuItemTextColor : .labelColor
-            }
-            let title = pillTitle(seconds) as NSString
-            let attrs: [NSAttributedString.Key: Any] = [
-                .font: Self.pillFont, .foregroundColor: textColor,
-            ]
-            let size = title.size(withAttributes: attrs)
-            title.draw(at: NSPoint(x: rect.midX - size.width / 2,
-                                   y: rect.midY - size.height / 2), withAttributes: attrs)
-        }
-        if let stop = rects.stop {
-            NSColor.systemRed.setFill()
-            NSBezierPath(roundedRect: stop, xRadius: 8, yRadius: 8).fill()
-            if let icon = stopIcon {
-                icon.draw(in: NSRect(x: stop.midX - icon.size.width / 2,
-                                     y: stop.midY - icon.size.height / 2,
-                                     width: icon.size.width, height: icon.size.height),
-                          from: .zero, operation: .sourceOver, fraction: 1)
-            }
-        }
+        stop.frame = rects.stop ?? .zero
+        for (button, step) in zip(timers, rects.hours) { button.frame = step.rect }
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        super.hitTest(point) == nil ? nil : self
     }
 
     // MARK: - Ввод
@@ -219,7 +113,7 @@ final class AwakeRowView: NSView {
             fireStop()
             return
         }
-        for (seconds, rect) in rects.hours where rect.insetBy(dx: -2, dy: -4).contains(p) {
+        for (seconds, rect) in rects.hours where rect.insetBy(dx: -1, dy: -4).contains(p) {
             firePick(seconds)
             return
         }

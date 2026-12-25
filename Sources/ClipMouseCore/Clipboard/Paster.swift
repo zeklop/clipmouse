@@ -18,7 +18,7 @@ enum Paster {
         let original = NSPasteboard.general.changeCount
         Task {
             guard let clip = try? await store.clip(id: id) else {
-                Toast.show(String(localized: "paste.unavailable"))
+                Toast.show(String(localized: "paste.missing"))
                 return
             }
             if await paste(clip, mode: mode, into: target, monitor: monitor,
@@ -36,7 +36,8 @@ enum Paster {
                       into target: NSRunningApplication?,
                       monitor: ClipboardMonitor,
                       autoAfterSelect: Bool, replacing original: Int) async -> Bool {
-        guard !busy, let value = content(clip, mode: mode) else {
+        guard !busy else { Toast.show(String(localized: "paste.busy")); return false }
+        guard let value = content(clip, mode: mode) else {
             Toast.show(String(localized: "paste.unavailable"))
             return false
         }
@@ -58,7 +59,7 @@ enum Paster {
         guard autoAfterSelect else { return true }
         try? await Task.sleep(for: .milliseconds(40))
         guard NSPasteboard.general.changeCount == version else {
-            Toast.show(String(localized: "paste.failed"))
+            Toast.show(String(localized: "paste.changed"))
             return false
         }
         guard send, let target, !target.isTerminated, !Task.isCancelled, permitted, modifiersReleased,
@@ -142,35 +143,55 @@ private final class ActivationSignal {
     }
 }
 
-/// Неактивирующая всплывашка на 1.8 с.
+/// Уведомление без активации и перехвата кликов.
 @MainActor
 enum Toast {
     private static var panel: NSPanel?
 
-    static func show(_ text: String) {
-        if let panel { panel.orderOut(nil) }
-        let font = NSFont.systemFont(ofSize: 13, weight: .medium)
-        let width = max(240, ceil((text as NSString).size(withAttributes: [.font: font]).width) + 32)
-        let p = NSPanel(contentRect: NSRect(x: 0, y: 0, width: width, height: 44),
-                        styleMask: [.borderless], backing: .buffered, defer: false)
+    static func makePanel(_ text: String) -> NSPanel {
+        let label = NSTextField(wrappingLabelWithString: text)
+        label.font = .preferredFont(forTextStyle: .headline)
+        let icon = NSImageView(image: NSImage(systemSymbolName: "info.circle", accessibilityDescription: nil)!)
+        let body = NSStackView(views: [icon, label])
+        body.edgeInsets = NSEdgeInsets(top: 14, left: 18, bottom: 14, right: 18)
+        label.widthAnchor.constraint(lessThanOrEqualToConstant: 380).isActive = true
+        label.preferredMaxLayoutWidth = 380
+        let fitted = body.fittingSize
+        let size = NSSize(width: fitted.width, height: max(fitted.height, label.fittingSize.height + 28))
+        let p = NSPanel(contentRect: NSRect(origin: .zero, size: size),
+                        styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         p.isOpaque = false
-        p.backgroundColor = NSColor.windowBackgroundColor
+        p.backgroundColor = .clear
         p.level = .floating
         p.hasShadow = true
-        let label = NSTextField(labelWithString: text)
-        label.font = font
-        label.textColor = .labelColor
-        label.alignment = .center
-        label.frame = NSRect(x: 8, y: 12, width: width - 16, height: 20)
-        p.contentView?.addSubview(label)
+        p.ignoresMouseEvents = true
+        let background = NSVisualEffectView(frame: NSRect(origin: .zero, size: size))
+        background.material = .hudWindow
+        background.state = .active
+        background.wantsLayer = true
+        background.layer?.cornerRadius = 14
+        background.layer?.masksToBounds = true
+        body.translatesAutoresizingMaskIntoConstraints = false
+        background.addSubview(body)
+        body.centerXAnchor.constraint(equalTo: background.centerXAnchor).isActive = true
+        body.centerYAnchor.constraint(equalTo: background.centerYAnchor).isActive = true
+        p.contentView = background
+        return p
+    }
+
+    static func show(_ text: String) {
+        panel?.orderOut(nil)
+        let p = makePanel(text)
         if let screen = NSScreen.main {
             let visible = screen.visibleFrame
-            p.setFrameOrigin(NSPoint(x: visible.midX - width / 2, y: visible.maxY - 60))
+            p.setFrameOrigin(NSPoint(x: visible.midX - p.frame.width / 2, y: visible.maxY - p.frame.height - 16))
         }
         p.orderFrontRegardless()
+        NSAccessibility.post(element: p, notification: .announcementRequested,
+                             userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
         panel = p
         Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(1800))
+            try? await Task.sleep(for: .seconds(3))
             p.orderOut(nil)
         }
     }

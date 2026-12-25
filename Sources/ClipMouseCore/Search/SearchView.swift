@@ -129,7 +129,7 @@ public final class SearchController: NSObject, NSTableViewDataSource, NSTableVie
         // матч по превью, первым 4096 символам текста или источнику:
         // «Telegram» покажет всё из ru.keepcoder.Telegram (ревизия 8)
         return items.filter { clip in
-            if clip.preview.localizedStandardContains(query) { return true }
+            if clip.expiresAt == nil, clip.preview.localizedStandardContains(query) { return true }
             if let source = clip.sourceBundle, source.localizedStandardContains(query) || appName(source).localizedStandardContains(query) { return true }
             guard clip.expiresAt == nil, let text = clip.text else { return false }
             return text.localizedStandardContains(query)
@@ -141,6 +141,10 @@ public final class SearchController: NSObject, NSTableViewDataSource, NSTableVie
     private func buildUI() {
         let field = NSSearchField()
         field.placeholderString = String(localized: "Search clipboard history")
+        field.controlSize = .large
+        field.setContentCompressionResistancePriority(.init(1), for: .horizontal)
+        field.font = .systemFont(ofSize: 16)
+        field.setAccessibilityLabel(String(localized: "search.title"))
         field.delegate = self
         self.searchField = field
 
@@ -155,25 +159,44 @@ public final class SearchController: NSObject, NSTableViewDataSource, NSTableVie
         table.delegate = self
         table.dataSource = self
         table.usesAlternatingRowBackgroundColors = false
-        table.rowHeight = 38
+        table.rowHeight = 50
+        table.setAccessibilityLabel(String(localized: "History"))
         table.doubleAction = #selector(chooseRow)
         table.target = self
-        table.style = .fullWidth
+        table.style = .inset
+        table.backgroundColor = .clear
         self.tableView = table
 
         let scroll = NSScrollView()
+        scroll.drawsBackground = false
         scroll.documentView = table
         scroll.hasVerticalScroller = true
 
-        let empty = NSTextField(labelWithString: String(localized: "No clips"))
-        empty.textColor = .secondaryLabelColor
+        let empty = NSTextField(wrappingLabelWithString: "")
+        empty.setContentCompressionResistancePriority(.init(1), for: .horizontal)
+        empty.font = .preferredFont(forTextStyle: .headline)
         empty.alignment = .center
         empty.maximumNumberOfLines = 0
+        empty.preferredMaxLayoutWidth = 280
         empty.lineBreakMode = .byWordWrapping
         empty.isHidden = true
         self.emptyLabel = empty
 
-        let root = NSView(frame: NSRect(x: 0, y: 0, width: 560, height: 440))
+        let root = NSView(frame: panel.contentView!.bounds)
+        let keys = NSTextField(labelWithString: String(localized: "search.keys"))
+        keys.textColor = .secondaryLabelColor
+        keys.font = .preferredFont(forTextStyle: .callout)
+        actionLabel.font = .systemFont(ofSize: 12, weight: .semibold)
+        let footer = NSStackView(views: [keys, NSView(), actionLabel])
+        footer.spacing = 4
+        footer.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(footer)
+        root.addSubview(emptyIcon)
+        emptyIcon.translatesAutoresizingMaskIntoConstraints = false
+        emptyIcon.contentTintColor = .secondaryLabelColor
+        emptyIcon.imageScaling = .scaleProportionallyUpOrDown
+        emptyIcon.isHidden = true
+        emptyIcon.setAccessibilityHidden(true)
         field.translatesAutoresizingMaskIntoConstraints = false
         scroll.translatesAutoresizingMaskIntoConstraints = false
         empty.translatesAutoresizingMaskIntoConstraints = false
@@ -181,25 +204,41 @@ public final class SearchController: NSObject, NSTableViewDataSource, NSTableVie
         root.addSubview(scroll)
         root.addSubview(empty)
         NSLayoutConstraint.activate([
-            field.topAnchor.constraint(equalTo: root.topAnchor, constant: 10),
+            field.topAnchor.constraint(equalTo: root.topAnchor, constant: 14),
             field.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 12),
             field.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -12),
             scroll.topAnchor.constraint(equalTo: field.bottomAnchor, constant: 8),
-            scroll.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 12),
-            scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -12),
-            scroll.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -12),
-            empty.widthAnchor.constraint(lessThanOrEqualTo: scroll.widthAnchor, constant: -24),
+            scroll.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            footer.topAnchor.constraint(equalTo: scroll.bottomAnchor, constant: 10),
+            footer.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 18),
+            footer.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -18),
+            footer.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -12),
+            empty.widthAnchor.constraint(equalTo: scroll.widthAnchor, constant: -48),
             empty.centerXAnchor.constraint(equalTo: scroll.centerXAnchor),
-            empty.centerYAnchor.constraint(equalTo: scroll.centerYAnchor),
+            empty.centerYAnchor.constraint(equalTo: scroll.centerYAnchor, constant: 20),
+            emptyIcon.bottomAnchor.constraint(equalTo: empty.topAnchor, constant: -10),
+            emptyIcon.centerXAnchor.constraint(equalTo: empty.centerXAnchor),
+            emptyIcon.widthAnchor.constraint(equalToConstant: 30),
+            emptyIcon.heightAnchor.constraint(equalToConstant: 30)
         ])
         panel.contentView = root
+        panel.initialFirstResponder = field
     }
 
     private var emptyLabel: NSTextField!
+    private let emptyIcon = NSImageView()
+    private let actionLabel = NSTextField(labelWithString: "")
 
     private func updateEmptyState() {
         emptyLabel.isHidden = !filtered.isEmpty
-        emptyLabel.stringValue = loadingFailed ? String(localized: "history.failed") : searchField.stringValue.isEmpty
+        let recent = searchField.stringValue.trimmingCharacters(in: .whitespaces).isEmpty
+        emptyIcon.isHidden = emptyLabel.isHidden
+        emptyIcon.image = NSImage(systemSymbolName: loadingFailed ? "exclamationmark.triangle" :
+                                    (recent ? "clipboard" : "magnifyingglass"), accessibilityDescription: nil)
+        actionLabel.stringValue = prefs.pasteAutoAfterSelect ? String(localized: "search.paste") : String(localized: "search.copy")
+        actionLabel.isHidden = filtered.isEmpty
+        emptyLabel.stringValue = loadingFailed ? String(localized: "history.failed") : recent
             ? String(localized: "No clips yet") : String(localized: "Nothing found")
     }
 
@@ -262,9 +301,8 @@ public final class SearchController: NSObject, NSTableViewDataSource, NSTableVie
     }
 
     public func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        let list = filtered
-        guard row < list.count else { return nil }
-        let clip = list[row]
+        guard filtered.indices.contains(row) else { return nil }
+        let clip = filtered[row]
 
         let query = searchField.stringValue.trimmingCharacters(in: .whitespaces)
         var label = clip.displayTitle
@@ -273,46 +311,76 @@ public final class SearchController: NSObject, NSTableViewDataSource, NSTableVie
             let start = text.index(match.lowerBound, offsetBy: -18, limitedBy: text.startIndex) ?? text.startIndex
             label = (start == text.startIndex ? "" : "…") + ClipboardIO.normalizedPreview(String(text[start...]))
         }
-        let titleText = NSMutableAttributedString(string: label)
-        if !query.isEmpty, clip.expiresAt == nil, let range = label.localizedStandardRange(of: query) {
-            titleText.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: NSRange(range, in: label))
-        }
-        let breakMode: NSLineBreakMode = clip.kind == .filenames ? .byTruncatingMiddle : .byTruncatingTail
-        if let cell = tableView.makeView(withIdentifier: .init("clip-cell"), owner: self) as? NSTableCellView {
-            cell.toolTip = clip.sourceBundle
-            cell.textField?.attributedStringValue = titleText
-            cell.textField?.lineBreakMode = breakMode
-            (cell.subviews.last as? NSTextField)?.stringValue = detailLine(clip)
-            return cell
-        }
-        let cell = NSTableCellView()
+        let id = NSUserInterfaceItemIdentifier("clip-cell")
+        let cell = tableView.makeView(withIdentifier: id, owner: self) as? ResultCell ?? ResultCell()
+        cell.identifier = id
         cell.toolTip = clip.sourceBundle
-        cell.identifier = NSUserInterfaceItemIdentifier("clip-cell")
-        let title = NSTextField(labelWithAttributedString: titleText)
-        title.font = .systemFont(ofSize: 12)
-        title.textColor = .labelColor
-        title.lineBreakMode = breakMode
-        cell.textField = title
-        title.maximumNumberOfLines = 1
-        let detail = NSTextField(labelWithString: detailLine(clip))
-        detail.font = .systemFont(ofSize: 11)
-        detail.textColor = .secondaryLabelColor
-        detail.lineBreakMode = .byTruncatingTail
-
-        cell.addSubview(title)
-        cell.addSubview(detail)
-        title.translatesAutoresizingMaskIntoConstraints = false
-        detail.translatesAutoresizingMaskIntoConstraints = false
-        cell.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            title.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 4),
-            title.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -4),
-            title.topAnchor.constraint(equalTo: cell.topAnchor, constant: 5),
-            detail.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 4),
-            detail.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -4),
-            detail.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 2),
-        ])
+        cell.imageView?.image = NSImage(systemSymbolName: clip.symbolName, accessibilityDescription: nil)
+        cell.textField?.attributedStringValue = highlighted(label, query: clip.expiresAt == nil ? query : "",
+            mode: clip.kind == .filenames ? .byTruncatingMiddle : .byTruncatingTail)
+        cell.detail.attributedStringValue = highlighted(detailLine(clip), query: query)
+        cell.time.stringValue = clip.lastUsedAt.formatted(date: Calendar.current.isDateInToday(clip.lastUsedAt)
+            ? .omitted : .numeric, time: .shortened)
         return cell
+    }
+
+    private func highlighted(_ text: String, query: String, mode: NSLineBreakMode = .byTruncatingTail) -> NSAttributedString {
+        let style = NSMutableParagraphStyle()
+        style.lineBreakMode = mode
+        let result = NSMutableAttributedString(string: text, attributes: [.paragraphStyle: style])
+        if !query.isEmpty, let match = text.localizedStandardRange(of: query) {
+            result.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue,
+                                range: NSRange(match, in: text))
+        }
+        return result
+    }
+
+    private final class ResultCell: NSTableCellView {
+        let detail = NSTextField(labelWithString: "")
+        let time = NSTextField(labelWithString: "")
+
+        init() {
+            super.init(frame: .zero)
+            let icon = NSImageView()
+            imageView = icon
+            icon.contentTintColor = .secondaryLabelColor
+            icon.imageScaling = .scaleProportionallyUpOrDown
+            let title = NSTextField(labelWithString: "")
+            textField = title
+            title.font = .systemFont(ofSize: 14, weight: .medium)
+            for label in [detail, time] {
+                label.font = .preferredFont(forTextStyle: .callout)
+                label.textColor = .secondaryLabelColor
+            }
+            for label in [title, detail] {
+                label.maximumNumberOfLines = 1
+                label.cell?.truncatesLastVisibleLine = true
+                label.lineBreakMode = .byTruncatingTail
+                label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            }
+            time.setContentCompressionResistancePriority(.required, for: .horizontal)
+            for view in [icon, title, detail, time] {
+                addSubview(view)
+                view.translatesAutoresizingMaskIntoConstraints = false
+            }
+            NSLayoutConstraint.activate([
+                icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+                icon.centerYAnchor.constraint(equalTo: centerYAnchor),
+                icon.widthAnchor.constraint(equalToConstant: 20),
+                icon.heightAnchor.constraint(equalToConstant: 20),
+                title.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 12),
+                title.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
+                title.bottomAnchor.constraint(equalTo: centerYAnchor),
+                detail.leadingAnchor.constraint(equalTo: title.leadingAnchor),
+                detail.trailingAnchor.constraint(equalTo: time.leadingAnchor, constant: -8),
+                detail.topAnchor.constraint(equalTo: centerYAnchor, constant: 3),
+                time.trailingAnchor.constraint(equalTo: title.trailingAnchor),
+                time.firstBaselineAnchor.constraint(equalTo: detail.firstBaselineAnchor)
+            ])
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError() }
     }
 
     private func detailLine(_ clip: Clip) -> String {
@@ -322,9 +390,7 @@ public final class SearchController: NSObject, NSTableViewDataSource, NSTableVie
         case .filenames: parts.append(String(localized: "clip.files"))
         default: parts.append(clip.kind.rawValue.uppercased())
         }
-        if clip.expiresAt != nil { parts.append(String(localized: "temporary.label")) }
         if let source = clip.sourceBundle { parts.append(appName(source)) }
-        parts.append(clip.lastUsedAt.formatted(date: .numeric, time: .shortened))
         return parts.joined(separator: " · ")
     }
 
@@ -335,30 +401,38 @@ public final class SearchController: NSObject, NSTableViewDataSource, NSTableVie
         guard row >= 0, row < filtered.count else { return false }
         let clip = filtered[row]
 
+        select(row)
+        let menu = contextMenu(for: clip)
+        menu.popUp(positioning: nil, at: point, in: tableView)
+        return true
+    }
+
+    private func contextMenu(for clip: Clip) -> NSMenu {
         let menu = NSMenu()
         if clip.canSaveSnippet {
             let save = NSMenuItem(title: String(localized: "Save as Snippet…"),
                                   action: #selector(saveAsSnippet(_:)), keyEquivalent: "")
+            save.image = NSImage(systemSymbolName: "text.quote", accessibilityDescription: nil)
             save.target = self
             save.representedObject = clip
             menu.addItem(save)
         }
-	        let del = NSMenuItem(title: String(localized: "Delete"), action: #selector(deleteClip(_:)), keyEquivalent: "")
+        let del = NSMenuItem(title: String(localized: "Delete"), action: #selector(deleteClip(_:)), keyEquivalent: "")
+        del.image = NSImage(systemSymbolName: "trash", accessibilityDescription: nil)
         del.target = self
         del.tag = Int(clip.id)
         menu.addItem(del)
         if let bundle = clip.sourceBundle, !bundle.isEmpty {
-	            let never = NSMenuItem(
-	                title: String(format: String(localized: "never.save.from"), appName(bundle)),
-	                action: #selector(blockSource(_:)), keyEquivalent: "")
+            let never = NSMenuItem(
+                title: String(format: String(localized: "never.save.from"), appName(bundle)),
+                action: #selector(blockSource(_:)), keyEquivalent: "")
+            menu.addItem(.separator())
+            never.image = NSImage(systemSymbolName: "hand.raised", accessibilityDescription: nil)
             never.target = self
             never.representedObject = bundle
             menu.addItem(never)
         }
-        // point уже в координатах tableView — без повторного конверта
-        // (двойной конверт уводил меню в низ экрана)
-        menu.popUp(positioning: nil, at: point, in: tableView)
-        return true
+        return menu
     }
 
     @objc private func saveAsSnippet(_ sender: NSMenuItem) {

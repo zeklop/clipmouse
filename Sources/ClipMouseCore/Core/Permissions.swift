@@ -87,12 +87,7 @@ public final class PermissionsWatcher {
         // раньше было право, теперь его нет — лечится пересозданием строки
         if !ax && grantedOnceMarkerExists() && !stickyAlertShown {
             stickyAlertShown = true
-            let alert = NSAlert()
-	            alert.messageText = String(localized: "Accessibility permission is stale")
-	            alert.informativeText = String(localized: "permissions.stale.info")
-	            alert.addButton(withTitle: String(localized: "Request"))
-	            alert.addButton(withTitle: String(localized: "Open Settings"))
-	            alert.addButton(withTitle: String(localized: "Later"))
+            let alert = Self.accessAlert()
             switch alert.runModal() {
             case .alertFirstButtonReturn:
                 // системный запрос: TCC-запись создаётся по csreq приложения
@@ -105,6 +100,16 @@ public final class PermissionsWatcher {
             }
         }
         axGranted = ax
+    }
+
+    static func accessAlert() -> NSAlert {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Accessibility permission is stale")
+        alert.informativeText = String(localized: "permissions.stale.info")
+        alert.addButton(withTitle: String(localized: "Request"))
+        alert.addButton(withTitle: String(localized: "Open Settings"))
+        alert.addButton(withTitle: String(localized: "Later")).keyEquivalent = "\u{1b}"
+        return alert
     }
 
     // MARK: - Маркер «право когда-то было»
@@ -121,4 +126,62 @@ public final class PermissionsWatcher {
     private func grantedOnceMarkerExists() -> Bool {
         FileManager.default.fileExists(atPath: Self.markerURL.path)
     }
+}
+
+/// Оба разрешения можно настроить независимо, без модального запроса при запуске.
+@MainActor
+public final class WelcomeWindow: NSWindow {
+    public init() {
+        super.init(contentRect: NSRect(x: 0, y: 0, width: 476, height: 440),
+                   styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        isReleasedWhenClosed = false
+        title = String(localized: "Welcome to ClipMouse")
+        let stack = NSStackView()
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 14
+        stack.edgeInsets = NSEdgeInsets(top: 18, left: 28, bottom: 24, right: 28)
+        let icon = NSImageView(image: NSApp.applicationIconImage)
+        icon.imageScaling = .scaleProportionallyUpOrDown
+        icon.widthAnchor.constraint(equalToConstant: 64).isActive = true
+        icon.heightAnchor.constraint(equalToConstant: 64).isActive = true
+        icon.setAccessibilityHidden(true)
+        let intro = NSTextField(wrappingLabelWithString: String(localized: "onboarding.text"))
+        intro.font = .preferredFont(forTextStyle: .headline)
+        intro.widthAnchor.constraint(equalToConstant: 340).isActive = true
+        let header = NSStackView(views: [icon, intro])
+        header.spacing = 16
+        stack.addArrangedSubview(header)
+        func permission(_ title: String, _ detail: String, _ action: String, _ selector: Selector) {
+            let rule = NSBox()
+            rule.boxType = .separator
+            stack.addArrangedSubview(rule)
+            rule.widthAnchor.constraint(equalToConstant: 420).isActive = true
+            let name = NSTextField(labelWithString: title)
+            name.font = .preferredFont(forTextStyle: .headline)
+            let button = NSButton(title: action, target: self, action: selector)
+            let row = NSStackView(views: [name, NSView(), button])
+            stack.addArrangedSubview(row)
+            row.widthAnchor.constraint(equalToConstant: 420).isActive = true
+            stack.setCustomSpacing(6, after: row)
+            let info = NSTextField(wrappingLabelWithString: detail)
+            info.textColor = .secondaryLabelColor
+            stack.addArrangedSubview(info)
+            info.widthAnchor.constraint(equalToConstant: 420).isActive = true
+        }
+        permission(String(localized: "welcome.clipboard"), String(localized: "welcome.history"),
+                   String(localized: "Open Privacy Settings…"), #selector(clipboardSettings))
+        permission(String(localized: "welcome.ax"), String(localized: "welcome.optional"),
+                   String(localized: "Open Settings"), #selector(accessSettings))
+        let done = NSButton(title: String(localized: "OK"), target: self, action: #selector(performClose(_:)))
+        done.keyEquivalent = "\r"
+        let footer = NSStackView(views: [NSView(), done])
+        stack.addArrangedSubview(footer)
+        footer.widthAnchor.constraint(equalToConstant: 420).isActive = true
+        contentView = stack
+        setContentSize(stack.fittingSize)
+    }
+
+    @objc private func clipboardSettings() { Permissions.openClipboardPrivacySettings() }
+    @objc private func accessSettings() { Permissions.openAccessibilitySettings() }
 }

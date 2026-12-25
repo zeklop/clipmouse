@@ -60,6 +60,7 @@ public final class StatusItemController: NSObject {
             forName: .snippetsDidChange, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.refreshSnippets() }
         })
+        refreshAwakeIndicators()
         refreshCache()
         refreshSnippets()
     }
@@ -72,7 +73,10 @@ public final class StatusItemController: NSObject {
         Task { @MainActor in
             do {
                 menuBuilder.recentClips = try await store.recent(limit: min(prefs.menuInlineCount, prefs.historyLimit), forMenu: true)
+                menuBuilder.historyFailed = false
             } catch {
+                menuBuilder.recentClips = []
+                menuBuilder.historyFailed = true
                 Log.menu.error("recent: \(error.localizedDescription, privacy: .public)")
             }
         }
@@ -82,7 +86,10 @@ public final class StatusItemController: NSObject {
         Task { @MainActor in
             do {
                 menuBuilder.snippetsByFolder = try await snippetsStore.grouped()
+                menuBuilder.snippetsFailed = false
             } catch {
+                menuBuilder.snippetsByFolder = []
+                menuBuilder.snippetsFailed = true
                 Log.menu.error("snippets: \(error.localizedDescription, privacy: .public)")
             }
         }
@@ -98,14 +105,16 @@ public final class StatusItemController: NSObject {
             toggleAwake()
             return
         }
-        syncHotkeyMode()
-        capturePasteTarget()
+        prepareMenu()
         menuBuilder.build().popUp(positioning: nil, at: .zero, in: button)
     }
 
     /// Куда вставлять из меню: приложение, бывшее фронтом ДО клика по иконке
     /// (клик по статус-айтему frontmost не меняет).
-    private func capturePasteTarget() {
+    private func prepareMenu() {
+        syncHotkeyMode()
+        if menuBuilder.historyFailed { refreshCache() }
+        if menuBuilder.snippetsFailed { refreshSnippets() }
         let front = NSWorkspace.shared.frontmostApplication
         menuBuilder.pasteTarget = front?.bundleIdentifier == "dev.zeklop.clipmouse" ? nil : front
     }
@@ -125,13 +134,15 @@ public final class StatusItemController: NSObject {
         guard let button = item.button else { return }
         let active = awake?.isActive ?? false
         button.image = StatusIcon.make(awake: active)
+        button.setAccessibilityLabel(String(localized: "ClipMouse"))
         if active, let rem = awake?.remaining() {
             button.toolTip = String(format: String(localized: "awake.remaining"), rem.label)
         } else if active {
             button.toolTip = String(localized: "Awake: indefinite")
         } else {
-            button.toolTip = nil
+            button.toolTip = String(localized: "status.hint")
         }
+        button.setAccessibilityHelp(button.toolTip)
     }
 
     // MARK: Живой тултип Awake (§13.1, ревизия 13)
@@ -189,23 +200,24 @@ public final class StatusItemController: NSObject {
             return
         }
         item.button?.toolTip = String(format: String(localized: "awake.remaining"), rem.label)
+        item.button?.setAccessibilityHelp(item.button?.toolTip)
     }
 
-    /// Точка входа для глобального хоткея ⌘⇧V: открытая панель — закрыть,
-    /// меню не открывать (§8.1).
-    /// Диплинк clipmouse://settings/<tab>: открыть настройки на табе.
+    public func canQuit() -> Bool { menuBuilder.canQuit() }
+
+    /// Диплинк clipmouse://settings/<tab>.
     public func showSettings(tab: SettingsWindowController.Tab) {
         menuBuilder.showSettings(tab: tab)
     }
 
+    /// ⌘⇧V закрывает открытый поиск, иначе показывает меню.
     public func showMenu() {
         if search.isVisible {
             search.hide()
             return
         }
         guard let button = item.button else { return }
-        syncHotkeyMode()
-        capturePasteTarget()
+        prepareMenu()
         menuBuilder.build().popUp(positioning: nil, at: .zero, in: button)
     }
 
@@ -217,8 +229,7 @@ public final class StatusItemController: NSObject {
     /// Точка входа для хоткея ⌘⇧B — только сниппеты.
     public func showSnippetsMenu() {
         guard let button = item.button else { return }
-        syncHotkeyMode()
-        capturePasteTarget()
+        prepareMenu()
         menuBuilder.buildSnippetsMenu().popUp(positioning: nil, at: .zero, in: button)
     }
 

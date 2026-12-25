@@ -1,6 +1,20 @@
 import AppKit
 import ImageIO
 
+extension Clip {
+    var symbolName: String {
+        if expiresAt != nil { return "lock.fill" }
+        switch kind {
+        case .string: return "text.alignleft"
+        case .tiff: return "photo"
+        case .rtf, .rtfd: return "textformat"
+        case .url: return "link"
+        case .filenames: return "folder"
+        case .pdf: return "doc.richtext"
+        }
+    }
+}
+
 /// Сборка NSMenu (§8.2). Строки локализованы через String(localized:) / Localizable.strings.
 /// Меню строится заново на каждый показ из кеша, который обновляет
 /// StatusItemController по .clipsDidChange.
@@ -21,6 +35,8 @@ public final class MenuBuilder: NSObject {
 
     public var recentClips: [Clip] = []
     public var snippetsByFolder: [(folder: SnippetStore.Folder, items: [SnippetStore.Snippet])] = []
+    var historyFailed = false
+    var snippetsFailed = false
     public var hotkeyError = false
     public weak var awake: AwakeController?
     /// Куда вставлять из меню — фронтом до клика по иконке (§8.4)
@@ -50,7 +66,10 @@ public final class MenuBuilder: NSObject {
         menu.minimumWidth = 280
         fillHistory(in: menu)
         menu.addItem(.separator())
-        addAwakeSection(to: menu)
+        if awake != nil {
+            addAwakeSection(to: menu)
+            menu.addItem(.separator())
+        }
         addSnippetsSection(to: menu)
         menu.addItem(.separator())
         addFixedBottom(to: menu)
@@ -69,38 +88,36 @@ public final class MenuBuilder: NSObject {
     // MARK: - Секции
 
     private func fillHistory(in menu: NSMenu) {
+        menu.addItem(.sectionHeader(title: String(localized: "History")))
         let inline = recentClips.filter { ($0.expiresAt ?? .distantFuture) > Date() }.prefix(max(prefs.menuInlineCount, 0))
         if inline.isEmpty {
-            let empty = NSMenuItem(title: String(localized: "History is empty"), action: nil, keyEquivalent: "")
+            let title = historyFailed ? String(localized: "history.menu.failed") : String(localized: "History is empty")
+            let empty = NSMenuItem(title: title, action: nil, keyEquivalent: "")
             empty.isEnabled = false
             menu.addItem(empty)
         } else {
             for clip in inline {
                 menu.addItem(historyItem(for: clip))
             }
-            menu.addItem(.separator())
-            let hint = NSMenuItem(title: String(localized: "Right-click a clip to save it as a snippet"),
-                                  action: nil, keyEquivalent: "")
-            hint.isEnabled = false
-            menu.addItem(hint)
         }
     }
 
     // MARK: - Awake (§9 Фаза 5, §8.2, ревизия 20)
 
     /// Строка Awake с кнопками 1–5 ч и обратным отсчётом. Остальные интервалы в подменю.
+    private static let hours = [3600, 7200, 10_800, 14_400, 18_000]
     private weak var awakeRow: AwakeRowView?
     private weak var offItem: NSMenuItem?
 
     func refreshAwakeRow() {
-        offItem?.isEnabled = awake?.isActive ?? false
+        syncDurations()
         if let awakeRow { refreshAwakeRow(awakeRow) }
     }
 
     private func addAwakeSection(to menu: NSMenu) {
         guard let awake else { return } // Фаза 5 срезана — секции нет
 
-        let row = AwakeRowView(hourSteps: [3600, 7200, 10_800, 14_400, 18_000],
+        let row = AwakeRowView(hourSteps: Self.hours,
                                activeSeconds: awake.activeDuration,
                                isActive: awake.isActive)
         // начальное значение метки — при создании, не ждать первого тика
@@ -166,20 +183,21 @@ public final class MenuBuilder: NSObject {
         }
     }
 
-    /// Подменю дополнительных длительностей «Другие интервалы ▸» (фолбэк §6):
-    /// старое подменю минус часовые — те теперь пилюли в строке Awake.
-    /// Отдельный пункт с подменю нативно раскрывается и кликом, и задержкой
-    /// курсора; время жизни не управляем.
+    /// Все интервалы доступны и с клавиатуры через обычное подменю.
     private func otherDurationsItem() -> NSMenuItem {
         let more = NSMenuItem(title: String(localized: "awake.otherDurations"),
                               action: nil, keyEquivalent: "")
+        more.image = NSImage(systemSymbolName: "timer", accessibilityDescription: nil)
         let sub = NSMenu()
         sub.autoenablesItems = false
         let minutes: [(String, Int)] = [
             (String(localized: "5 min"), 300), (String(localized: "10 min"), 600),
             (String(localized: "15 min"), 900), (String(localized: "30 min"), 1800),
         ]
-        for (title, seconds) in minutes {
+        let hours = Self.hours.map {
+            (String(format: String(localized: "awake.pill.hours"), $0 / 3600), $0)
+        }
+        for (title, seconds) in minutes + hours {
             let item = NSMenuItem(title: title, action: #selector(awakeDuration(_:)),
                                   keyEquivalent: "")
             item.target = self
@@ -200,7 +218,16 @@ public final class MenuBuilder: NSObject {
         off.isEnabled = awake?.isActive ?? false
         sub.addItem(off)
         more.submenu = sub
+        syncDurations()
         return more
+    }
+
+    private func syncDurations() {
+        let enabled = awake?.isActive == true
+        offItem?.isEnabled = enabled
+        for item in offItem?.menu?.items ?? [] where item.tag != 0 {
+            item.state = enabled && item.tag == (awake?.activeDuration ?? -1) ? .on : .off
+        }
     }
 
     @objc private func awakeDuration(_ sender: NSMenuItem) {
@@ -266,12 +293,21 @@ public final class MenuBuilder: NSObject {
     private func addSnippetsSection(to menu: NSMenu) {
         let manage = NSMenuItem(title: String(localized: "Manage Snippets…"),
                                 action: #selector(openSnippetsSettings), keyEquivalent: "")
+        menu.addItem(.sectionHeader(title: String(localized: "Snippets")))
+        manage.image = NSImage(systemSymbolName: "text.quote", accessibilityDescription: nil)
         manage.target = self
         menu.addItem(manage)
+        if snippetsFailed {
+            menu.addItem(withTitle: String(localized: "snippets.failed"), action: nil, keyEquivalent: "").isEnabled = false
+        }
 
         for group in snippetsByFolder {
-            let cat = NSMenuItem(title: group.folder.title, action: nil, keyEquivalent: "")
+            let cat = NSMenuItem(title: Self.menuTitle(group.folder.title), action: nil, keyEquivalent: "")
+            cat.image = NSImage(systemSymbolName: "folder", accessibilityDescription: nil)
             let catMenu = NSMenu()
+            if group.items.isEmpty {
+                catMenu.addItem(withTitle: String(localized: "No snippets yet"), action: nil, keyEquivalent: "")
+            }
             for snippet in group.items {
                 catMenu.addItem(snippetItem(snippet))
             }
@@ -284,32 +320,42 @@ public final class MenuBuilder: NSObject {
         showSettings(tab: .snippets)
     }
 
+    private static func menuTitle(_ value: String) -> String {
+        let title = ClipboardIO.normalizedPreview(value)
+        return title.count > 48 ? String(title.prefix(48)) + "…" : title
+    }
+
     private func snippetItem(_ snippet: SnippetStore.Snippet) -> NSMenuItem {
-        let item = NSMenuItem(title: snippet.title,
+        let item = NSMenuItem(title: Self.menuTitle(snippet.title),
                               action: #selector(selectSnippet), keyEquivalent: "")
         item.target = self
         item.tag = Int(snippet.id)
+        item.toolTip = prefs.pasteAutoAfterSelect ? String(localized: "clip.paste") : String(localized: "clip.copy")
         return item
     }
 
     /// Фиксированный низ меню (§8.2). Search — без шортката.
     private func addFixedBottom(to menu: NSMenu) {
         let search = NSMenuItem(title: String(localized: "Search…"), action: #selector(openSearch), keyEquivalent: "")
+        search.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)
         search.target = self
         menu.addItem(search)
 
         let settingsItem = NSMenuItem(title: String(localized: "Settings…"),
                                       action: #selector(openSettings), keyEquivalent: ",")
+        settingsItem.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: nil)
         settingsItem.target = self
         settingsItem.keyEquivalentModifierMask = .command
         menu.addItem(settingsItem)
 
         let quit = NSMenuItem(title: String(localized: "Quit"), action: #selector(quit), keyEquivalent: "q")
+        quit.image = NSImage(systemSymbolName: "power", accessibilityDescription: nil)
         quit.target = self
         quit.keyEquivalentModifierMask = .command
         menu.addItem(quit)
 
         // Видимая строка при ошибке регистрации хоткея (§9 Фаза 1)
+        if hotkeyError || mouseStatus != nil { menu.addItem(.separator()) }
         if hotkeyError {
             let item = NSMenuItem(title: String(localized: "Hotkey is taken by another application"),
                                   action: nil, keyEquivalent: "")
@@ -347,18 +393,18 @@ public final class MenuBuilder: NSObject {
         item.target = self
         item.representedObject = clip.id
 
-        var image: NSImage?
+        let image = Self.tintedSymbol(clip.symbolName, color: .labelColor)
         if clip.expiresAt != nil {
-            image = Self.tintedSymbol("clock", color: .systemOrange)
             item.toolTip = String(localized: "Temporary — looks like a secret, will be deleted automatically")
         } else {
             item.toolTip = clip.sourceBundle
         }
 
-        let view = ClipItemView(title: title, image: image)
+        let view = ClipItemView(title: title, image: image, symbol: clip.symbolName)
         let action = prefs.pasteAutoAfterSelect ? String(localized: "clip.paste") : String(localized: "clip.copy")
+        let hint = clip.canSaveSnippet ? String(localized: "Right-click a clip to save it as a snippet") : nil
         view.setAccessibilityHelp(action)
-        view.toolTip = [action, item.toolTip].compactMap { $0 }.joined(separator: " · ")
+        view.toolTip = [action, item.toolTip, hint].compactMap { $0 }.joined(separator: " · ")
         // NSMenu не автосайзит кастомные view — без явного фрейма пункт
         // схлопывается в ноль и не рисуется; ширина растягивается маской.
         view.frame = NSRect(origin: .zero, size: view.intrinsicContentSize)
@@ -396,8 +442,7 @@ public final class MenuBuilder: NSObject {
 
     /// SF-символ, покрашенный в цвет: template-картинка + маска destinationIn
     /// (contentTintColor и paletteColors при ручном draw не применяются).
-    /// internal — пользуется и AwakeRowView (строка Awake, ревизия 20).
-    static func tintedSymbol(_ name: String, color: NSColor) -> NSImage? {
+    fileprivate static func tintedSymbol(_ name: String, color: NSColor) -> NSImage? {
         guard let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil) else {
             return nil
         }
@@ -452,12 +497,14 @@ public final class MenuBuilder: NSObject {
         }
     }
 
+    func canQuit() -> Bool { settings.canQuit() }
+
     func showSettings(tab: SettingsWindowController.Tab) {
         settings.show(tab: tab)
     }
 
     @objc private func openSettings() {
-        showSettings(tab: .general)
+        settings.show()
     }
 
     @objc private func openSearch() {
@@ -483,11 +530,13 @@ private final class ClipItemView: NSView {
     var onLeftClick: (@MainActor () -> Void)?
     var onRightClick: (@MainActor () -> Void)?
     private let title: String
+    private let symbol: String
     var image: NSImage? { didSet { needsDisplay = true } }
-    private static let inset: CGFloat = 10
+    private static let inset: CGFloat = 14
     private static let imageSize: CGFloat = 16
 
-    init(title: String, image: NSImage?) {
+    init(title: String, image: NSImage?, symbol: String) {
+        self.symbol = symbol
         self.title = title
         self.image = image
         super.init(frame: .zero)
@@ -532,18 +581,22 @@ private final class ClipItemView: NSView {
     override var intrinsicContentSize: NSSize {
         let titleWidth = (title as NSString).size(withAttributes: titleAttributes()).width
         let width = Self.inset * 2 + Self.imageSize + 6 + ceil(titleWidth)
-        return NSSize(width: min(width, 480), height: 22)
+        return NSSize(width: min(width, 480), height: 28)
     }
 
     override func draw(_ dirtyRect: NSRect) {
         if highlighted {
             NSColor.selectedContentBackgroundColor.setFill()
-            bounds.fill()
+            NSBezierPath(roundedRect: bounds.insetBy(dx: 4, dy: 1), xRadius: 7, yRadius: 7).fill()
         }
         let x = Self.inset
-        if let image {
-            image.draw(at: NSPoint(x: x, y: bounds.midY - Self.imageSize / 2), from: .zero,
-                       operation: .sourceOver, fraction: 1)
+        let selected = highlighted && symbol != "photo"
+        if let image = selected ? MenuBuilder.tintedSymbol(symbol, color: .selectedMenuItemTextColor) : image {
+            let scale = Self.imageSize / max(image.size.width, image.size.height, 1)
+            let size = NSSize(width: image.size.width * scale, height: image.size.height * scale)
+            let rect = NSRect(x: x + (Self.imageSize - size.width) / 2, y: bounds.midY - size.height / 2,
+                              width: size.width, height: size.height)
+            image.draw(in: rect)
         }
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = .byTruncatingTail

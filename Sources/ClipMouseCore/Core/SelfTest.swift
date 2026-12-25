@@ -119,6 +119,13 @@ public enum SelfTest {
             guard let defaults = UserDefaults(suiteName: suite) else { throw ClipStore.StoreError.missingRow }
             defer { defaults.removePersistentDomain(forName: suite) }
             let prefs = Prefs(defaults: defaults)
+            prefs.settingsPane = "security"
+            expect("настройки: раздел сохраняется при повторном открытии",
+                   Prefs(defaults: defaults).settingsPane == "security")
+            var hidden = makeClip("пример скрытой записи")
+            hidden.expiresAt = Date().addingTimeInterval(60)
+            expect("интерфейс: временная запись показана под маской и со значком замка",
+                   hidden.displayTitle == String(localized: "temporary.hidden") && hidden.symbolName == "lock.fill")
             let testBoard = NSPasteboard.withUniqueName()
             defer { testBoard.releaseGlobally() }
             let capture = try ClipStore(path: dir + "/capture.sqlite")
