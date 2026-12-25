@@ -589,23 +589,26 @@ public final class SettingsWindowController: NSObject {
     /// Очистка истории: алерт с числом записей, дамп в Backups (3 последних),
     /// физическое удаление (§9 Фаза 1 + ревизия 9: живёт в настройках).
     @objc private func clearHistory() {
-        let store = store, prefs = prefs
+        let store = store
         Task { @MainActor in
-            let count = (try? await store.count()) ?? 0
-            guard count > 0 else { return }
-
-            let alert = NSAlert()
-            alert.messageText = String(localized: "Clear History")
-            alert.informativeText = String(format: String(localized: "clear.history.confirm"), count)
-            alert.addButton(withTitle: String(localized: "Delete"))
-            alert.addButton(withTitle: String(localized: "Cancel"))
-            guard alert.runModal() == .alertFirstButtonReturn else { return }
-
-            if let all = try? await store.recent(limit: prefs.historyLimit) {
-                MenuBuilder.writePurgeDump(all)
+            do {
+                let snapshot = try await store.clearSnapshot()
+                guard !snapshot.isEmpty else { return }
+                let alert = NSAlert()
+                alert.messageText = String(localized: "Clear History")
+                alert.informativeText = String(format: String(localized: "clear.history.confirm"), snapshot.count)
+                alert.addButton(withTitle: String(localized: "Cancel"))
+                alert.addButton(withTitle: String(localized: "Delete"))
+                guard alert.runModal() == .alertSecondButtonReturn else { return }
+                let directory = URL(fileURLWithPath: ClipStore.defaultDatabasePath())
+                    .deletingLastPathComponent().appendingPathComponent("Backups")
+                try await store.clearAll(confirming: snapshot, directory: directory)
+                NotificationCenter.default.post(name: .clipsDidChange, object: nil)
+            } catch {
+                let alert = NSAlert()
+                alert.messageText = String(localized: "clear.failed")
+                alert.runModal()
             }
-            _ = try? await store.clearAll()
-            NotificationCenter.default.post(name: .clipsDidChange, object: nil)
         }
     }
 

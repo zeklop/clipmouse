@@ -73,9 +73,39 @@ public enum SelfTest {
         expect("плейсхолдеры: без плейсхолдеров",
                Placeholders.expand("plain text", clipboardText: "Q") == "plain text")
 
+        expect("превью: CRLF", ClipboardIO.normalizedPreview("a\r\nb") == "a b")
+        expect("секрет: длинный блок", SecretHeuristics.check("-----BEGIN TEST-----" + String(repeating: "x", count: 300)) != nil)
+        expect("секрет: карта с пробелами", SecretHeuristics.check("4111 1111 1111 1111") != nil)
+        expect("сниппет: содержимое буфера буквально",
+               Placeholders.expand("{clipboard}", clipboardText: "{uuid}{date:HH}") == "{uuid}{date:HH}")
+
         // MARK: ClipStore на временной БД
         do {
             let dir = tempDir()
+            defer { try? FileManager.default.removeItem(atPath: dir) }
+            let path = dir + "/guard.sqlite"
+            let first = try ClipStore(path: path)
+            var marker = makeClip("a\u{0}b")
+            try await first.upsert(marker, limit: 10, expireDays: 1)
+            marker.sourceBundle = "new.app"
+            try await first.upsert(marker, limit: 10, expireDays: 1)
+            let saved = try await first.recent(limit: 1).first
+            expect("SQLite: встроенный ноль", saved?.text == marker.text)
+            expect("SQLite: источник последнего копирования", saved?.sourceBundle == "new.app")
+            await first.close()
+            var lock: OpaquePointer?
+            sqlite3_open(path, &lock)
+            let locked = sqlite3_exec(lock, "PRAGMA journal_mode=DELETE; BEGIN EXCLUSIVE", nil, nil, nil)
+            expect("SQLite: захвачена блокировка", locked == SQLITE_OK)
+            let busy = try? ClipStore(path: path)
+            expect("SQLite: занятая база не заменяется пустой", busy == nil)
+            await busy?.close()
+            sqlite3_exec(lock, "ROLLBACK; PRAGMA user_version=2", nil, nil, nil)
+            sqlite3_close(lock)
+            let resumed = try ClipStore(path: path)
+            expect("SQLite: повтор после ALTER сохраняет данные", try await resumed.count() == 1)
+            await resumed.close()
+
             let store = try ClipStore(path: dir + "/t.sqlite")
 
             try await store.upsert(makeClip("первый"), limit: 200, expireDays: 30)
@@ -127,15 +157,32 @@ public enum SelfTest {
                 .first { $0.text == "временный секрет" }
             expect("expires_at: round-trip через recent",
                    storedSecret.map { abs(($0.expiresAt?.timeIntervalSinceNow ?? 0) - 3600) < 5 } == true)
-            // истёкший TTL: повторный upsert с прошедшим сроком убирает клип
-            // (enforceRetention), purgeExpired добивает остатки
-            secret.expiresAt = Date().addingTimeInterval(-60)
+            secret.expiresAt = Date().addingTimeInterval(0.15)
             try await store.upsert(secret, limit: 200, expireDays: 30)
-            _ = try await store.purgeExpired()
-            expect("purgeExpired: истёкший временный клип удалён",
+            try await Task.sleep(for: .milliseconds(200))
+            expect("TTL: просроченный секрет скрыт до очистки",
                    !(try await store.recent(limit: 20)).contains { $0.text == "временный секрет" })
+            expect("TTL: очищена одна строка", try await store.purgeExpired() == 1)
+            expect("TTL: повторная очистка", try await store.purgeExpired() == 0)
 
-            expect("clearAll: возвращает число удалённых", (try await store.clearAll()) >= 3)
+            let oldSnapshot = try await store.clearSnapshot()
+            secret.expiresAt = Date().addingTimeInterval(3600)
+            try await store.upsert(secret, limit: 200, expireDays: 30)
+            let backup = URL(fileURLWithPath: dir).appendingPathComponent("Backups")
+            let stale: Void? = try? await store.clearAll(confirming: oldSnapshot, directory: backup)
+            expect("очистка: изменения требуют повторного подтверждения", stale == nil)
+            let current = try await store.clearSnapshot()
+            let denied: Void? = try? await store.clearAll(confirming: current, directory: URL(fileURLWithPath: path))
+            expect("очистка: сбой копирования сохраняет историю", denied == nil)
+            expect("очистка: исходные строки целы", try await store.count() == current.count)
+            try await store.clearAll(confirming: current, directory: backup)
+            let files = try FileManager.default.contentsOfDirectory(at: backup, includingPropertiesForKeys: nil)
+            guard let file = files.first else { throw ClipStore.StoreError.missingRow }
+            let copy = try JSONDecoder().decode([Clip].self, from: Data(contentsOf: file))
+            expect("очистка: все обычные записи восстановимы",
+                   copy.count == current.count - 1 && copy.allSatisfy { !$0.hash.isEmpty })
+            expect("очистка: без временных записей", !copy.contains { $0.text == "временный секрет" })
+            expect("очистка: база очищена", try await store.count() == 0)
 
             // MARK: миграция v2 (ревизия 12): лечение превью rtf
             let migPath = dir + "/mig.sqlite"
@@ -157,21 +204,21 @@ public enum SelfTest {
             let healed = try await migStore.recent(limit: 1)
             expect("миграция: rtf-превью заменено текстом", healed.first?.preview == "залеченный текст")
 
-            // MARK: восстановление после повреждения
             let corruptPath = dir + "/corrupt.sqlite"
-            FileManager.default.createFile(atPath: corruptPath, contents: Data("это не sqlite".utf8))
-            let recovered = try ClipStore(path: corruptPath)
-            expect("повреждение: флаг восстановления", await recovered.recoveredFromCorruption)
-            expect("повреждение: новая БД пустая", (try await recovered.count()) == 0)
-            let dirContents = (try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []
-            expect("повреждение: старый файл лежит рядом как .corrupt-*",
-                   dirContents.contains { $0.hasPrefix("corrupt.sqlite.corrupt-") })
+            let bytes = Data("это не sqlite".utf8)
+            try bytes.write(to: URL(fileURLWithPath: corruptPath))
+            expect("повреждение: открытие отклонено", (try? ClipStore(path: corruptPath)) == nil)
+            expect("повреждение: исходный файл сохранён",
+                   try Data(contentsOf: URL(fileURLWithPath: corruptPath)) == bytes)
 
             // MARK: SnippetStore: CRUD на той же БД (ревизия 8)
             let snippets = try SnippetStore(path: dir + "/t.sqlite")
             let folderID = try await snippets.insertCategory(title: "Новая категория")
             try await snippets.insertSnippet(folderID: folderID, title: "t1", content: "c1")
             try await snippets.insertSnippet(folderID: folderID, title: "t2", content: "{date:HH}")
+            try await snippets.seedInitialIfEmpty()
+            let kept = try await snippets.folders()
+            expect("посев сохраняет непустую папку", kept.count == 1 && kept.first?.title == "Новая категория")
             let loaded = try await snippets.snippets(folderID: folderID)
             expect("сниппеты: вставка двух", loaded.count == 2 && loaded[1].content == "{date:HH}")
             try await snippets.updateSnippet(id: loaded[0].id, title: "t1b", content: "c1b")
@@ -184,9 +231,10 @@ public enum SelfTest {
             let remainingFolders = try await snippets.folders()
             expect("сниппеты: категория удалена вместе с содержимым",
                    afterCategoryDelete.isEmpty && remainingFolders.allSatisfy { $0.id != folderID })
-            // Посев не должен выполняться повторно поверх существующих
+            let orphan = try? await snippets.insertSnippet(folderID: 55, title: "t", content: "c")
+            expect("сниппет без папки отклонён", orphan == nil)
             try await snippets.seedInitialIfEmpty()
-            expect("сниппеты: посев не затирает существующее",
+            expect("сниппеты: посев пустой базы",
                    (try await snippets.folders()).count == 1)
         } catch {
             failures.append("ClipStore: неожиданное исключение \(error)")

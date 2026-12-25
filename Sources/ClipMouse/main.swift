@@ -110,16 +110,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         let prefs = Prefs()
-        Task { @MainActor in
+        Task { @MainActor [self] in
             do {
                 let store = try ClipStore.openDefault()
                 self.store = store
-                if await store.recoveredFromCorruption {
-                    Self.oneShotAlert(
-                        messageText: String(localized: "Clipboard history was damaged"),
-                        informativeText: String(localized: "corruption.info"))
-                }
-
                 let tracker = SourceTracker()
                 // Prefs не Sendable: монитор и main держат свои экземпляры
                 // (дефолты регистрируются в каждом, читают один UserDefaults)
@@ -222,7 +216,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             } catch {
                 Log.app.fault("старт не удался: \(error.localizedDescription, privacy: .public)")
                 Self.oneShotAlert(messageText: String(localized: "ClipMouse failed to start"),
-                                  informativeText: error.localizedDescription)
+                                  informativeText: String(localized: "database.start.failed"))
+                NSApp.terminate(nil)
             }
         }
     }
@@ -245,7 +240,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         guard host == "caffeine", actions.count == 1 else {
-            Log.awake.notice("URL-схема: \(url.absoluteString, privacy: .public) игнорируется")
+            Log.awake.notice("URL-схема: неизвестный адрес")
             return
         }
         switch actions[0] {
@@ -259,7 +254,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case "deactivate":
             awake?.disable()
         default:
-            Log.awake.notice("URL-схема: действие \(actions[0], privacy: .public) игнорируется")
+            Log.awake.notice("URL-схема: неизвестное действие")
         }
     }
 

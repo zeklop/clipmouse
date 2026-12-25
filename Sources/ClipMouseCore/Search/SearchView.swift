@@ -325,6 +325,6 @@ public final class SearchController: NSObject, NSTableViewDataSource, NSTableVie
             ?? Prefs().blockedSources
         guard !current.contains(bundle) else { return }
         UserDefaults.standard.set(current + [bundle], forKey: DefaultsKey.securityBlockedSources)
-        Log.monitor.notice("источник добавлен в чёрный список: \(bundle, privacy: .public)")
+        Log.monitor.notice("источник добавлен в чёрный список: \(bundle, privacy: .private)")
     }
 }

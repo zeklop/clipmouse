@@ -11,6 +11,7 @@ enum SecretHeuristics {
 
     static func check(_ raw: String) -> Verdict? {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.hasPrefix("-----BEGIN ") { return Verdict(rule: "pem") }
         let n = text.count
         guard n >= 8, n <= 256 else { return nil }
 
@@ -19,10 +20,10 @@ enum SecretHeuristics {
         for (p, rule) in prefixes where text.hasPrefix(p) {
             return Verdict(rule: "prefix:\(rule)")
         }
-        if text.hasPrefix("-----BEGIN ") { return Verdict(rule: "pem") }
 
         // Луна: 15–19 цифр
-        if n >= 15, n <= 19, text.allSatisfy(\.isNumber), luhnValid(text) {
+        let digits = text.filter { $0 != " " && $0 != "-" }
+        if (15...19).contains(digits.count), digits.allSatisfy(\.isNumber), luhnValid(digits) {
             return Verdict(rule: "luhn")
         }
 

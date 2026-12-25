@@ -44,15 +44,17 @@ enum ClipboardIO {
     static func normalizedPreview(_ s: String) -> String {
         var collapsed = String()
         var pendingSpace = false
+        var length = 0
         for ch in s {
-            if ch == "\n" || ch == "\r" || ch == "\t" || ch == " " {
+            if ch.isWhitespace {
                 pendingSpace = !collapsed.isEmpty
             } else {
-                if pendingSpace { collapsed.append(" "); pendingSpace = false }
+                if pendingSpace { collapsed.append(" "); length += 1; pendingSpace = false }
                 collapsed.append(ch)
+                length += 1
+                if length > 200 { return String(collapsed.prefix(200)) + "…" }
             }
         }
-        if collapsed.count > 200 { collapsed = String(collapsed.prefix(200)) + "…" }
         return collapsed
     }
 

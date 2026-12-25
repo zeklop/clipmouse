@@ -5,8 +5,6 @@
 "onboarding.text" = "ClipMouse collects clipboard history into the scissors icon in the menu bar.\n\nmacOS will ask once for clipboard access — allow it in System Settings → Privacy & Security → Clipboard (set to \"Always Allow\").\n\nAccessibility permission will be requested later, for search and paste.";
 "Open Privacy Settings…" = "Open Privacy Settings…";
 "OK" = "OK";
-"Clipboard history was damaged" = "Clipboard history was damaged";
-"corruption.info" = "A new empty history has been created. The damaged file was kept next to the database as clipmouse.sqlite.corrupt-…";
 "ClipMouse failed to start" = "ClipMouse failed to start";
 
 /* Menu — History */
@@ -129,7 +127,7 @@
 "Launch at Login failed" = "Launch at Login failed";
 "login.failed.hint" = "ClipMouse must be in /Applications for this option to work.";
 "Clear History" = "Clear History";
-"clear.history.confirm" = "Delete %d clip(s)? A backup copy will be saved.";
+"clear.history.confirm" = "Items to delete — %d. Only regular items will be backed up in ClipMouse/Backups. Temporary items will be deleted without a backup.";
 
 /* Paster */
 "Press ⌘V manually" = "Press ⌘V manually";
@@ -152,3 +150,5 @@
 
 /* Snippets tab: category selected but empty */
 "No snippets yet" = "No snippets yet";
+"database.start.failed" = "Couldn’t open the history and snippets database. Check disk space and access, then reopen ClipMouse. The database was not replaced.";
+"clear.failed" = "History changed or the backup failed. Nothing was deleted. Try again.";

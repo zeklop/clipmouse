@@ -333,7 +333,6 @@ final class SnippetsTab: NSObject {
                 case .add:
                     guard let folder = self?.selectedFolder() else { return }
                     _ = try await store.insertSnippet(folderID: folder.id, title: title, content: content)
-                    Log.menu.info("сниппет «\(title, privacy: .public)» сохранён в «\(folder.title, privacy: .public)»")
                 case .edit(let snippet):
                     try await store.updateSnippet(id: snippet.id, title: title, content: content)
                 case .list:

@@ -484,43 +484,6 @@ public final class MenuBuilder: NSObject {
         NSApp.terminate(nil)
     }
 
-    // MARK: - Дампы
-
-    /// ~/Library/Application Support/ClipMouse/Backups/purge-<ts>.json (§11).
-    /// Дамп — та же история клипов: каталог 0700, файлы 0600.
-    static func backupsDirectory() -> URL? {
-        guard let support = FileManager.default.urls(
-            for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
-        let dir = support.appendingPathComponent("ClipMouse/Backups", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true,
-                                                 attributes: [.posixPermissions: 0o700])
-        return dir
-    }
-
-    static func writePurgeDump(_ clips: [Clip]) {
-        guard let dir = backupsDirectory() else { return }
-        let ts = DateFormatter(format: "yyyyMMdd-HHmmss").string(from: Date())
-        let url = dir.appendingPathComponent("purge-\(ts).json")
-        if let data = try? JSONEncoder().encode(clips) {
-            try? data.write(to: url, options: [.atomic])
-            try? FileManager.default.setAttributes([.posixPermissions: 0o600],
-                                                   ofItemAtPath: url.path)
-        }
-        // храним 3 последних
-        let names = ((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [])
-            .filter { $0.hasPrefix("purge-") && $0.hasSuffix(".json") }
-            .sorted().reversed()
-        for old in names.dropFirst(3) {
-            try? FileManager.default.removeItem(at: dir.appendingPathComponent(old))
-        }
-    }
-}
-
-private extension DateFormatter {
-    convenience init(format: String) {
-        self.init()
-        self.dateFormat = format
-    }
 }
 
 /// Пункт истории в меню на кастомном view. NSMenu не даёт контекстных

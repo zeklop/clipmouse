@@ -93,7 +93,7 @@ public actor ClipboardMonitor {
 
         // Чёрный список: блокируем, если хоть один источник окна в списке
         if let blocked = sources.first(where: { prefs.blockedSources.contains($0) }) {
-            Log.monitor.notice("пропущен источник из чёрного списка: \(blocked, privacy: .public)")
+            Log.monitor.notice("пропущен источник из чёрного списка: \(blocked, privacy: .private)")
             return
         }
         clip.sourceBundle = sources.first
@@ -102,7 +102,7 @@ public actor ClipboardMonitor {
         // включённом временном хранении (ревизия 15): выключено — секрет
         // сохраняется как рядовой клип, expiresAt остаётся nil.
         // Настройка читается в момент захвата.
-        if prefs.temporarySecretsEnabled, clip.kind == .string, let text = clip.text,
+        if prefs.temporarySecretsEnabled, clip.kind != .filenames, let text = clip.text,
            let verdict = SecretHeuristics.check(text) {
             let ttl = TimeInterval(max(prefs.secretTTLMinutes, 1) * 60)
             clip.expiresAt = Date().addingTimeInterval(ttl)
