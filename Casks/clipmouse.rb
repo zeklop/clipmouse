@@ -4,13 +4,16 @@ cask "clipmouse" do
 
   url "https://github.com/zeklop/clipmouse/releases/download/v#{version}/ClipMouse-#{version}.dmg"
   name "ClipMouse"
-  desc "Native macOS clipboard manager — history, search, snippets, secret protection and keep-awake in one menu bar icon"
+  desc "Clipboard history, snippets and a keep-awake timer for the menu bar"
   homepage "https://github.com/zeklop/clipmouse"
 
   livecheck do
     url :url
     strategy :github_latest
   end
+
+  depends_on macos: :tahoe
+  depends_on arch: :arm64
 
   app "ClipMouse.app"
 

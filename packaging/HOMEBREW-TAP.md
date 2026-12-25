@@ -1,33 +1,32 @@
-# Homebrew Tap: ClipMouse
+# Homebrew и выпуск ClipMouse
 
-> **Статус (19.12.2026):** отдельный репозиторий `zeklop/homebrew-tap` объединён
-> с `clipmouse`. Tap подключается из корня репозитория `clipmouse` по явному URL:
-> `brew tap zeklop/tap https://github.com/zeklop/clipmouse`.
-> Короткий `brew tap zeklop/tap` без URL больше не работает — Homebrew ищет
-> отдельный репозиторий `zeklop/homebrew-tap`.
->
-> Свежий Homebrew требует явного доверия сторонним тапам: после подключения
-> нужен `brew trust zeklop/tap` (или `brew trust --cask zeklop/tap/clipmouse`).
+Cask находится в `Casks/clipmouse.rb` этого репозитория. При переходе со старого tap сначала проверьте его URL через `brew tap-info zeklop/tap`. Короткая команда без URL указывает на прежний репозиторий.
 
-## Установка пользователями
+## Установка
 
-```bash
+```sh
 brew tap zeklop/tap https://github.com/zeklop/clipmouse
-brew trust zeklop/tap
+brew trust --cask zeklop/tap/clipmouse
 brew install --cask zeklop/tap/clipmouse
 ```
 
-Пользователям старого отдельного tap нужно сначала выполнить `brew untap zeklop/tap`.
+Команда trust разрешает Homebrew выполнять код этого cask. Проверьте его перед подтверждением. В старых версиях Homebrew без команды trust пропустите этот шаг. Закройте приложение перед обновлением. При удалении флаг `--zap` стирает историю, сниппеты, резервные копии и настройки.
 
-## Обновление при релизе
+## Подготовка выпуска
 
-1. Собрать DMG: `make dmg`
-2. Обновить SHA256: `scripts/update-cask-sha.sh`
-3. Проверить diff: `git diff Casks/clipmouse.rb`
-4. Закоммитить и запушить `clipmouse` (cask лежит в том же репозитории):
-   ```bash
-   git add Casks/clipmouse.rb
-   git commit -m "cask: clipmouse v0.2.0"
-   git push
+1. Укажите новую версию в обоих полях `Resources/Info.plist`. Проверьте README на обоих языках, кнопку загрузки и подвал в `docs/index.html` и `docs/app.js`.
+2. Выполните `make check`, затем `make dmg`. Проверьте приложение на чистой учётной записи, включая первый запуск, разрешения, обе локализации и обновление с предыдущей версии.
+3. Подготовьте данные релиза из **этого же образа**.
+
+   ```sh
+   version=$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)
+   dmg=".build/ClipMouse-$version.dmg"
+   hdiutil verify "$dmg"
+   scripts/update-cask-sha.sh
+   git diff -- Casks/clipmouse.rb docs/install.sh
+   ruby -c Casks/clipmouse.rb
+   bash -n docs/install.sh
    ```
-5. GitHub Release: `gh release create v0.2.0 .build/ClipMouse-0.2.0.dmg`
+
+4. Подготовьте коммит для тега `v$version`. До обновления основной ветки загрузите проверенный файл в релиз для этого коммита. Проверьте, что URL релиза отдаёт тот же SHA-256. После повторной сборки DMG проверку нужно начать заново.
+5. Обновите основную ветку с cask и сайтом. Проверьте ссылки и установку всех трёх вариантов. Не заменяйте опубликованный DMG другим файлом под тем же номером версии.

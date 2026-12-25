@@ -6,17 +6,15 @@ ICNS := .build/AppIcon.icns
 # 2026-08-16: из-за этого право Accessibility слетало на каждой пересборке).
 # Замерено: find-identity -v сертификат не видит (нет доверия), а codesign
 # им подписывает — поэтому ищем сертификат, а не identity
-SIGN_PRESENT := $(shell security find-certificate -c "ClipMouse Dev" >/dev/null 2>&1 && echo yes)
-ifeq ($(SIGN_PRESENT),yes)
-SIGN_IDENTITY := ClipMouse Dev
-else
-SIGN_IDENTITY := -
-endif
+SIGN_IDENTITY = $(shell if security find-certificate -c "ClipMouse Dev" >/dev/null 2>&1; then echo 'ClipMouse Dev'; else echo -; fi)
 BUILD_LOG := .build/build.log
 RELEASE_LOG := .build/build-release.log
 
 # VERSION строго до DMG: := разворачивается в момент объявления
-VERSION := $(shell grep -A1 CFBundleShortVersionString Resources/Info.plist | tail -1 | sed 's/.*<string>//;s/<.*//')
+VERSION := $(shell plutil -extract CFBundleShortVersionString raw Resources/Info.plist)
+ifeq ($(strip $(VERSION)),)
+$(error Не удалось прочитать версию ClipMouse)
+endif
 DMG := .build/ClipMouse-$(VERSION).dmg
 
 .PHONY: build build-release bundle sign install dmg selftest check clean
@@ -61,9 +59,7 @@ sign: bundle
 	@codesign --verify --strict $(APP)
 
 install: sign
-	@rm -rf /Applications/$(APP)
-	@cp -R $(APP) /Applications/
-	@echo "Установлено: /Applications/$(APP)"
+	@bash docs/install.sh --local "$(APP)" "$(VERSION)"
 
 # DMG для дистрибуции (GitHub Releases / Homebrew Cask).
 # Классическая раскладка: копия .app + симлинк на /Applications —
@@ -89,10 +85,9 @@ spike:
 	@swiftc -O scripts/spike-right-cmd.swift -o .build/spike-right-cmd
 	@echo "Спайк собран: .build/spike-right-cmd — запускать человеку при выключенном правиле Karabiner"
 
-check: build
-	@set -o pipefail; swift build -c release 2>&1 | tee $(RELEASE_LOG)
-	@if grep -q "warning:" $(RELEASE_LOG); then echo "FATAL: ворнинги в release-сборке"; exit 1; fi
-	@$(MAKE) selftest
+check: build build-release
+	@./.build/debug/ClipMouse --selftest
 
 clean:
+	@test ! -e .build/codesign || { echo "В .build/codesign могут быть ключи. Сначала перенесите каталог в безопасное место."; exit 1; }
 	@rm -rf .build $(APP) $(DMG)

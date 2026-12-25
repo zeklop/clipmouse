@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ClipMouse — быстрый установщик для macOS (Apple Silicon).
-# Использование: curl -fsSL https://zeklop.github.io/clipmouse/install.sh | bash
+# После проверки файла выполните bash install.sh.
 set -euo pipefail
 
 APP_NAME="ClipMouse"
@@ -9,94 +9,77 @@ VERSION="0.2.1"
 MINIMUM_MACOS="26"
 DMG_URL="https://github.com/zeklop/clipmouse/releases/download/v${VERSION}/ClipMouse-${VERSION}.dmg"
 EXPECTED_SHA256="2ef746860640d4f1c138a29982268d061ae440afe93506c0d1b6b1245196f183"
-DEST_APP="/Applications/${APP_NAME}.app"
+# Проверяем копию на том же томе, прежде чем заменять установленный бандл.
+APP_DIR="/Applications"
+DEST_APP="$APP_DIR/$APP_NAME.app"
+TMP_DIR=
+STAGE=
+COMMITTED=0
+fail() { printf '%s\n' "$1" >&2; exit 1; }
 
-# Цвета терминала
-CYAN='\033[0;36m'
-GREEN='\033[0;32m'
-RED='\033[0;31m'
-YELLOW='\033[0;33m'
-DIM='\033[0;90m'
-RESET='\033[0m'
-
-say() { printf "%b▸%b %s\n" "$CYAN" "$RESET" "$1"; }
-ok() { printf "%b✓%b %s\n" "$GREEN" "$RESET" "$1"; }
-warn() { printf "%b!%b %s\n" "$YELLOW" "$RESET" "$1"; }
-fail() { printf "%b✗ %s%b\n" "$RED" "$1" "$RESET" >&2; exit 1; }
-
-# Проверка платформы
-[ "$(uname -s)" = "Darwin" ] || fail "Установщик работает только на macOS."
-
-HOST_ARCH="$(uname -m)"
-case "$HOST_ARCH" in
-  arm64) ;;
-  x86_64) fail "ClipMouse требует Mac с процессором Apple Silicon (arm64). Архитектура Intel (x86_64) не поддерживается." ;;
-  *) fail "Неизвестная архитектура: ${HOST_ARCH}." ;;
-esac
-
-MACOS_MAJOR="$(/usr/bin/sw_vers -productVersion | /usr/bin/cut -d. -f1)"
-case "$MACOS_MAJOR" in ''|*[!0-9]*) fail "Не удалось определить версию macOS." ;; esac
-[ "$MACOS_MAJOR" -ge "$MINIMUM_MACOS" ] || fail "Требуется macOS ${MINIMUM_MACOS} или новее (у вас macOS ${MACOS_MAJOR})."
-
-TMP_DIR="$(/usr/bin/mktemp -d -t clipmouse-install.XXXXXX)"
-MOUNT_DIR="${TMP_DIR}/mount"
 cleanup() {
-  if [ -d "$MOUNT_DIR" ]; then
-    /usr/bin/hdiutil detach "$MOUNT_DIR" -force >/dev/null 2>&1 || true
+  if [ -n "$STAGE" ]; then
+    if [ "$COMMITTED" = 0 ] && [ -d "$STAGE/previous.app" ]; then
+      if [ ! -e "$DEST_APP" ] && [ ! -L "$DEST_APP" ]; then
+        /bin/mv "$STAGE/previous.app" "$DEST_APP" || true
+      fi
+      if [ -d "$STAGE/previous.app" ]; then
+        echo "Предыдущая версия сохранена в $STAGE/previous.app" >&2
+        STAGE=
+      fi
+    fi
+    if [ -n "$STAGE" ]; then /bin/rm -rf "$STAGE"; fi
   fi
-  /bin/rm -rf "$TMP_DIR"
+  if [ -n "$TMP_DIR" ]; then
+    if [ -d "$TMP_DIR/mount" ]; then
+      /usr/bin/hdiutil detach "$TMP_DIR/mount" >/dev/null 2>&1 || true
+    fi
+    /bin/rm -rf "$TMP_DIR"
+  fi
 }
 trap cleanup EXIT
-trap 'exit 130' INT TERM
+trap 'exit 130' INT TERM HUP
 
-DMG_FILE="${TMP_DIR}/${APP_NAME}.dmg"
+[ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ] || fail "Нужен Mac с процессором Apple Silicon."
+OS_VERSION="$(/usr/bin/sw_vers -productVersion)"
+[ "${OS_VERSION%%.*}" -ge "$MINIMUM_MACOS" ] || fail "Требуется macOS $MINIMUM_MACOS или новее."
+[ -w "$APP_DIR" ] || fail "Нет прав на запись в $APP_DIR. Установите приложение из DMG через Finder."
 
-say "Скачиваю ClipMouse ${VERSION}…"
-/usr/bin/curl --fail --location --silent --show-error --retry 3 \
-  --connect-timeout 15 "$DMG_URL" --output "$DMG_FILE"
-
-ACTUAL_SHA256="$(/usr/bin/shasum -a 256 "$DMG_FILE" | /usr/bin/awk '{print $1}')"
-[ "$ACTUAL_SHA256" = "$EXPECTED_SHA256" ] || fail "Контрольная сумма SHA-256 не совпала. Установка остановлена."
-ok "SHA-256 подтверждён (${ACTUAL_SHA256:0:12}…)"
-
-say "Монтирую образ диска…"
-/bin/mkdir -p "$MOUNT_DIR"
-/usr/bin/hdiutil attach "$DMG_FILE" -nobrowse -readonly -mountpoint "$MOUNT_DIR" >/dev/null
-
-SOURCE_APP="${MOUNT_DIR}/${APP_NAME}.app"
-[ -d "$SOURCE_APP" ] || fail "В образе DMG не найден ${APP_NAME}.app."
-
-FOUND_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$SOURCE_APP/Contents/Info.plist" 2>/dev/null || true)"
-[ "$FOUND_ID" = "$BUNDLE_ID" ] || fail "Некорректный Bundle ID: ${FOUND_ID:-не найден}."
-
-# Закрыть запущенный инстанс при обновлении
-/usr/bin/osascript -e "tell application id \"${BUNDLE_ID}\" to quit" >/dev/null 2>&1 || true
-/bin/sleep 1
-
-say "Устанавливаю в /Applications…"
-NEEDS_SUDO=0
-[ -w /Applications ] || NEEDS_SUDO=1
-
-if [ "$NEEDS_SUDO" -eq 1 ]; then
-  say "macOS требует пароль администратора для записи в /Applications."
-  /usr/bin/sudo -v
-  /usr/bin/sudo /bin/rm -rf "$DEST_APP"
-  /usr/bin/sudo /usr/bin/ditto "$SOURCE_APP" "$DEST_APP"
-  /usr/bin/sudo /usr/bin/xattr -dr com.apple.quarantine "$DEST_APP" 2>/dev/null || true
+if [ "$#" = 3 ] && [ "$1" = --local ]; then
+  SOURCE_APP="$2"
+  VERSION="$3"
+elif [ "$#" = 0 ]; then
+  TMP_DIR="$(/usr/bin/mktemp -d -t clipmouse-install)"
+  DMG_FILE="$TMP_DIR/$APP_NAME.dmg"
+  echo "Скачиваю ClipMouse $VERSION…"
+  /usr/bin/curl --fail --location --silent --show-error --retry 3 \
+    --connect-timeout 15 "$DMG_URL" --output "$DMG_FILE"
+  SHA="$(/usr/bin/shasum -a 256 "$DMG_FILE" | /usr/bin/awk '{print $1}')"
+  [ "$SHA" = "$EXPECTED_SHA256" ] || fail "Контрольная сумма SHA-256 не совпала."
+  /usr/bin/hdiutil attach "$DMG_FILE" -nobrowse -readonly -mountpoint "$TMP_DIR/mount" >/dev/null
+  SOURCE_APP="$TMP_DIR/mount/$APP_NAME.app"
 else
-  /bin/rm -rf "$DEST_APP"
-  /usr/bin/ditto "$SOURCE_APP" "$DEST_APP"
-  /usr/bin/xattr -dr com.apple.quarantine "$DEST_APP" 2>/dev/null || true
+  fail "Используйте установщик без аргументов или make install."
 fi
 
-# Размонтировать DMG
-/usr/bin/hdiutil detach "$MOUNT_DIR" -force >/dev/null 2>&1 || true
+bundle_id() { /usr/bin/plutil -extract CFBundleIdentifier raw "$1/Contents/Info.plist"; }
+[ -d "$SOURCE_APP" ] && [ ! -L "$SOURCE_APP" ] || fail "Не найден бандл приложения."
+STAGE="$(/usr/bin/mktemp -d "$APP_DIR/.ClipMouse.XXXXXXXX")"
+NEW="$STAGE/$APP_NAME.app"
+/usr/bin/ditto "$SOURCE_APP" "$NEW"
+[ "$(bundle_id "$NEW")" = "$BUNDLE_ID" ] || fail "Неверный идентификатор приложения."
+[ "$(/usr/bin/plutil -extract CFBundleShortVersionString raw "$NEW/Contents/Info.plist")" = "$VERSION" ] || fail "Неверная версия."
+[ -x "$NEW/Contents/MacOS/$APP_NAME" ] || fail "Нет исполняемого файла."
+/usr/bin/codesign --verify --strict "$NEW"
 
-INSTALLED_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$DEST_APP/Contents/Info.plist" 2>/dev/null || true)"
-[ "$INSTALLED_ID" = "$BUNDLE_ID" ] || fail "Проверка установленного приложения не пройдена."
-
-say "Запускаю ClipMouse…"
-/usr/bin/open "$DEST_APP"
-
-printf "\n%b✓ Готово!%b ClipMouse ${VERSION} установлен и запущен.\n" "$GREEN" "$RESET"
-printf "%b▸ Не забудьте выдать разрешения (буфер обмена и Универсальный доступ) в Системных настройках.%b\n\n" "$DIM" "$RESET"
+[ ! -L "$DEST_APP" ] || fail "По пути установки находится символическая ссылка."
+if /usr/bin/pgrep -x "$APP_NAME" >/dev/null; then
+  fail "Закройте ClipMouse через меню и повторите установку."
+fi
+if [ -e "$DEST_APP" ]; then
+  [ "$(bundle_id "$DEST_APP")" = "$BUNDLE_ID" ] || fail "По пути установки уже находится другое приложение."
+  /bin/mv "$DEST_APP" "$STAGE/previous.app"
+fi
+/bin/mv "$NEW" "$DEST_APP"
+COMMITTED=1
+echo "Установлен ClipMouse $VERSION. Откройте его в Finder из папки «Программы»."

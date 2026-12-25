@@ -4,11 +4,11 @@
 set -euo pipefail
 
 NAME="ClipMouse Dev"
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-OUT="$ROOT/.build/codesign"
+umask 077
+OUT="$HOME/Library/Application Support/ClipMouseSigning"
 CONF="$OUT/openssl.cnf"
-
-mkdir -p "$OUT"
+mkdir -p "$(dirname "$OUT")"
+mkdir "$OUT" || { echo "Невозможно создать $OUT. Существующие файлы не изменены." >&2; exit 1; }
 
 # EKU=codeSigning нужен codesign; через -addext не делаем,
 # чтобы работать и с LibreSSL из /usr/bin
@@ -41,9 +41,8 @@ echo "Готово:"
 echo "  ключ:       $OUT/clipmouse.key"
 echo "  сертификат: $OUT/clipmouse.pem"
 echo ""
-echo "Дальше вручную (на последнем шаге спросят пароль администратора):"
-echo "  security import $OUT/clipmouse.key -k ~/Library/Keychains/login.keychain-db"
-echo "  security import $OUT/clipmouse.pem -k ~/Library/Keychains/login.keychain-db"
-echo "  sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain $OUT/clipmouse.pem"
-echo ""
+echo "Импортируйте в личную связку ключей вручную:"
+echo '  security import "$HOME/Library/Application Support/ClipMouseSigning/clipmouse.key" -k ~/Library/Keychains/login.keychain-db'
+echo '  security import "$HOME/Library/Application Support/ClipMouseSigning/clipmouse.pem" -k ~/Library/Keychains/login.keychain-db'
+echo "Не добавляйте сертификат в системные доверенные."
 echo "Подпись бандла: make sign SIGN_IDENTITY='${NAME}'"
