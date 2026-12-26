@@ -5,10 +5,10 @@ set -euo pipefail
 
 APP_NAME="ClipMouse"
 BUNDLE_ID="dev.zeklop.clipmouse"
-VERSION="0.2.1"
+VERSION="0.2.5"
 MINIMUM_MACOS="26"
 DMG_URL="https://github.com/zeklop/clipmouse/releases/download/v${VERSION}/ClipMouse-${VERSION}.dmg"
-EXPECTED_SHA256="2ef746860640d4f1c138a29982268d061ae440afe93506c0d1b6b1245196f183"
+EXPECTED_SHA256="cc5f3f0f649995eaa360591c5751e00ce72b791422f876a093c3cd4eeef261be"
 # Проверяем копию на том же томе, прежде чем заменять установленный бандл.
 APP_DIR="/Applications"
 DEST_APP="$APP_DIR/$APP_NAME.app"
@@ -51,7 +51,7 @@ if [ "$#" = 3 ] && [ "$1" = --local ]; then
 elif [ "$#" = 0 ]; then
   TMP_DIR="$(/usr/bin/mktemp -d -t clipmouse-install)"
   DMG_FILE="$TMP_DIR/$APP_NAME.dmg"
-  echo "Скачиваю ClipMouse $VERSION…"
+  echo "Скачиваю ClipMouse ${VERSION}…"
   /usr/bin/curl --fail --location --silent --show-error --retry 3 \
     --connect-timeout 15 "$DMG_URL" --output "$DMG_FILE"
   SHA="$(/usr/bin/shasum -a 256 "$DMG_FILE" | /usr/bin/awk '{print $1}')"

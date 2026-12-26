@@ -10,7 +10,7 @@
   <meta property="og:type" content="website">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css?v=20261226">
-  <script src="app.js?v=20261226" defer></script>
+  <script src="app.js?v=0.2.5" defer></script>
 </head>
 <body>
 
@@ -81,10 +81,10 @@
         </div>
         <figure class="hero-visual">
           <div class="shot shot-xl">
-            <img data-search-img src="assets/ru-search.png" width="1120" height="880" alt="Поиск по истории ClipMouse с примерами записей" onerror="this.parentElement.classList.add('no-shot')">
+            <img data-search-img src="assets/ru-search.png" width="1140" height="1108" alt="Поиск по истории ClipMouse с примерами записей" onerror="this.parentElement.classList.add('no-shot')">
             <div class="shot-placeholder"><svg width="22" height="22" viewBox="0 0 18 18" aria-hidden="true"><use href="#scissors"/></svg><span data-i18n="ph_shot">Не удалось загрузить изображение</span></div>
           </div>
-          <figcaption data-i18n="caption">Поиск по истории · Сборка из исходников</figcaption>
+          <figcaption data-i18n="caption">Поиск по тексту или названию приложения</figcaption>
         </figure>
       </div>
     </section>
@@ -99,12 +99,12 @@
           <div class="feature">
             <div class="feature-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.2"/><path d="M12 7.6V12l3.2 1.8"/></svg></div>
             <h3 data-i18n="f1t">Недавние записи</h3>
-            <p data-i18n="f1d">В меню видны последние 10 записей. Скопируйте тот же текст ещё раз, и он вернётся в начало списка без дубликата.</p>
+            <p data-i18n="f1d">По умолчанию в меню видны 10 последних записей. Скопируйте тот же текст ещё раз, и он вернётся в начало списка без дубликата.</p>
           </div>
           <div class="feature">
             <div class="feature-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.3"/><path d="M15.4 15.4L19.6 19.6"/></svg></div>
             <h3 data-i18n="f2t">Поиск по истории</h3>
-            <p data-i18n="f2d">Откройте «Поиск…» в меню. Введите часть текста или название приложения. Чтобы увидеть все записи, очистите запрос.</p>
+            <p data-i18n="f2d">В открытом меню нажмите ⌘F или выберите «Поиск…» под списком записей. Введите часть текста или название приложения. Выберите результат стрелками и нажмите Return.</p>
           </div>
           <div class="feature">
             <div class="feature-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="4.5" width="11" height="16" rx="2"/><rect x="9.3" y="2.8" width="5.4" height="3.4" rx="1.2"/><path d="M9.6 13.2l1.8 1.8 3.2-3.6"/></svg></div>
@@ -144,7 +144,7 @@
       <div class="container">
         <div class="section-head">
           <h2 data-i18n="scr_title">Настройки ClipMouse</h2>
-          <p class="section-sub" data-i18n="scr_sub">Выберите вкладку, чтобы посмотреть, что можно изменить. На снимках показана сборка из исходников с демонстрационными данными.</p>
+          <p class="section-sub" data-i18n="scr_sub">Выберите вкладку, чтобы посмотреть настройки. На снимках показаны примеры записей и папок.</p>
         </div>
 
         <div class="screen-row flip">
@@ -156,7 +156,7 @@
               <button type="button" class="settings-tab" aria-pressed="false" data-settings-tab="about" data-i18n="about">О программе</button>
             </div>
             <div class="shot">
-              <img data-settings-img src="assets/ru-general.png" width="1196" height="908" alt="Настройки ClipMouse — Основные" loading="lazy" onerror="this.parentElement.classList.add('no-shot')">
+              <img data-settings-img src="assets/ru-general.png" width="1320" height="1188" alt="Настройки ClipMouse — Основные" loading="lazy" onerror="this.parentElement.classList.add('no-shot')">
               <div class="shot-placeholder"><svg width="22" height="22" viewBox="0 0 18 18" aria-hidden="true"><use href="#scissors"/></svg><span data-i18n="ph_shot">Не удалось загрузить изображение</span></div>
             </div>
           </div>
@@ -200,7 +200,7 @@
           <div class="privacy-item">
             <div class="feature-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v9M8.6 9.8L12 13.2l3.4-3.4"/><path d="M4.6 15.4V18a1.8 1.8 0 0 0 1.8 1.8h11.2a1.8 1.8 0 0 0 1.8-1.8v-2.6"/></svg></div>
             <h3 data-i18n="p4t">Очистка истории</h3>
-            <p data-i18n="p4d">В версии 0.2.1 при очистке временные записи могут остаться в локальной копии. Сниппеты хранятся отдельно, пока вы их не удалите.</p>
+            <p data-i18n="p4d">Перед очисткой ClipMouse сохраняет локальную копию обычных записей. Временные записи в неё не попадают. Сниппеты остаются на месте.</p>
           </div>
         </div>
       </div>
@@ -222,7 +222,7 @@
               <p data-i18n="inst_dmg_desc">Откройте образ, перетащите ClipMouse в «Программы» и запустите оттуда.</p>
             </div>
             <div class="install-card-action">
-              <a class="btn btn-primary btn-block" href="https://github.com/zeklop/clipmouse/releases/download/v0.2.1/ClipMouse-0.2.1.dmg" data-i18n="inst_dmg_btn">Скачать ClipMouse 0.2.1 (.dmg)</a>
+              <a class="btn btn-primary btn-block" href="https://github.com/zeklop/clipmouse/releases/download/v0.2.5/ClipMouse-0.2.5.dmg" data-i18n="inst_dmg_btn">Скачать ClipMouse 0.2.5 (.dmg)</a>
             </div>
             <p class="install-access" data-i18n="inst_access">Для истории разрешите доступ к буферу обмена. Для автовставки и переназначения средней кнопки включите «Универсальный доступ».</p>
             <div class="install-disclaimer">
@@ -286,7 +286,7 @@ brew install --cask zeklop/tap/clipmouse</code>
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <span data-i18n="foot_left">ClipMouse 0.2.1 — преемник ClipMenu 0.4.3</span>
+      <span data-i18n="foot_left">ClipMouse 0.2.5 — преемник ClipMenu 0.4.3</span>
       <a href="https://github.com/zeklop/clipmouse">GitHub</a>
       <span data-i18n="foot_right">zeklop · Swift 6 · AppKit · 2026</span>
     </div>

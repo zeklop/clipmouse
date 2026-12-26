@@ -1,6 +1,6 @@
 cask "clipmouse" do
-  version "0.2.1"
-  sha256 "2ef746860640d4f1c138a29982268d061ae440afe93506c0d1b6b1245196f183"
+  version "0.2.5"
+  sha256 "cc5f3f0f649995eaa360591c5751e00ce72b791422f876a093c3cd4eeef261be"
 
   url "https://github.com/zeklop/clipmouse/releases/download/v#{version}/ClipMouse-#{version}.dmg"
   name "ClipMouse"

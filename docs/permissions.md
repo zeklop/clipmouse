@@ -4,10 +4,10 @@
 
 ## 1. Open the app anyway
 
-ClipMouse isn’t notarized by Apple. Download the disk image from [GitHub Releases](https://github.com/zeklop/clipmouse/releases). To check the 0.2.1 download, run this command in Terminal.
+ClipMouse isn’t notarized by Apple. Download the disk image from [GitHub Releases](https://github.com/zeklop/clipmouse/releases). To check the 0.2.5 download, run this command in Terminal.
 
 ```sh
-shasum -a 256 ~/Downloads/ClipMouse-0.2.1.dmg
+shasum -a 256 ~/Downloads/ClipMouse-0.2.5.dmg
 ```
 
 Compare the result with the `sha256` field in the [cask](../Casks/clipmouse.rb) **for the same version**. A match confirms that the files are identical. It doesn’t establish who published them. Stop if the checksum differs, the image is damaged or macOS reports malware.
