@@ -8,6 +8,7 @@
 
 /* Меню — История */
 "History is empty" = "История пуста";
+"Search…" = "Поиск…";
 "Right-click a clip to save it as a snippet" = "Правый клик по тексту открывает редактор сниппетов";
 "Temporary — looks like a secret, will be deleted automatically" = "Временная запись будет удалена автоматически";
 
@@ -35,7 +36,6 @@
 "Manage Snippets…" = "Управление сниппетами…";
 
 /* Меню — Нижняя часть */
-"Search…" = "Найти в истории…";
 "Settings…" = "Настройки…";
 "Quit" = "Завершить";
 "Hotkey is taken by another application" = "Горячая клавиша занята другим приложением";

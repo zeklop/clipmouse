@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import ImageIO
 
 extension Clip {
@@ -60,6 +61,24 @@ public final class MenuBuilder: NSObject {
         }
     }
 
+    func popUpHistory(in button: NSView) {
+        let menu = build()
+        // popUp может передать ⌘F приложению, минуя keyEquivalent пункта.
+        // Перехватываем сочетание только на время показа меню истории.
+        var searchRequested = false
+        let listener = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command,
+                  event.charactersIgnoringModifiers?.lowercased() == "f" || event.keyCode == kVK_ANSI_F
+            else { return event }
+            searchRequested = true
+            menu.cancelTracking()
+            return nil
+        }
+        menu.popUp(positioning: nil, at: .zero, in: button)
+        if let listener { NSEvent.removeMonitor(listener) }
+        if searchRequested { openSearch() }
+    }
+
     public func build() -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
@@ -100,6 +119,12 @@ public final class MenuBuilder: NSObject {
                 menu.addItem(historyItem(for: clip))
             }
         }
+
+        let search = NSMenuItem(title: String(localized: "Search…"), action: #selector(openSearch), keyEquivalent: "f")
+        search.keyEquivalentModifierMask = .command
+        search.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)
+        search.target = self
+        menu.addItem(search)
     }
 
     // MARK: - Awake (§9 Фаза 5, §8.2, ревизия 20)
@@ -287,16 +312,9 @@ public final class MenuBuilder: NSObject {
         row?.remainingLabel = AwakeController.hmLabel(rem.seconds)
     }
 
-    /// Секция сниппетов (ревизия 16): управление переехало в настройки
-    /// («Manage Snippets…» → вкладка Snippets), в меню осталась только
-    /// вставка — категории пунктами основного уровня.
+    /// Папки на основном уровне, под ними — переход к настройкам сниппетов.
     private func addSnippetsSection(to menu: NSMenu) {
-        let manage = NSMenuItem(title: String(localized: "Manage Snippets…"),
-                                action: #selector(openSnippetsSettings), keyEquivalent: "")
         menu.addItem(.sectionHeader(title: String(localized: "Snippets")))
-        manage.image = NSImage(systemSymbolName: "text.quote", accessibilityDescription: nil)
-        manage.target = self
-        menu.addItem(manage)
         if snippetsFailed {
             menu.addItem(withTitle: String(localized: "snippets.failed"), action: nil, keyEquivalent: "").isEnabled = false
         }
@@ -314,6 +332,12 @@ public final class MenuBuilder: NSObject {
             menu.setSubmenu(catMenu, for: cat)
             menu.addItem(cat)
         }
+
+        let manage = NSMenuItem(title: String(localized: "Manage Snippets…"),
+                                action: #selector(openSnippetsSettings), keyEquivalent: "")
+        manage.image = NSImage(systemSymbolName: "text.quote", accessibilityDescription: nil)
+        manage.target = self
+        menu.addItem(manage)
     }
 
     @objc private func openSnippetsSettings() {
@@ -334,13 +358,8 @@ public final class MenuBuilder: NSObject {
         return item
     }
 
-    /// Фиксированный низ меню (§8.2). Search — без шортката.
+    /// Фиксированный низ меню (§8.2).
     private func addFixedBottom(to menu: NSMenu) {
-        let search = NSMenuItem(title: String(localized: "Search…"), action: #selector(openSearch), keyEquivalent: "")
-        search.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)
-        search.target = self
-        menu.addItem(search)
-
         let settingsItem = NSMenuItem(title: String(localized: "Settings…"),
                                       action: #selector(openSettings), keyEquivalent: ",")
         settingsItem.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: nil)

@@ -106,7 +106,7 @@ public final class StatusItemController: NSObject {
             return
         }
         prepareMenu()
-        menuBuilder.build().popUp(positioning: nil, at: .zero, in: button)
+        menuBuilder.popUpHistory(in: button)
     }
 
     /// Куда вставлять из меню: приложение, бывшее фронтом ДО клика по иконке
@@ -218,7 +218,7 @@ public final class StatusItemController: NSObject {
         }
         guard let button = item.button else { return }
         prepareMenu()
-        menuBuilder.build().popUp(positioning: nil, at: .zero, in: button)
+        menuBuilder.popUpHistory(in: button)
     }
 
     /// Панель поиска: Search… из меню или тоггл.

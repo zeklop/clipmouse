@@ -8,6 +8,7 @@
 
 /* Menu — History */
 "History is empty" = "History is empty";
+"Search…" = "Search…";
 "Right-click a clip to save it as a snippet" = "Right-click text to open the snippet editor";
 "Temporary — looks like a secret, will be deleted automatically" = "This temporary item will be deleted automatically.";
 
@@ -35,7 +36,6 @@
 "Manage Snippets…" = "Manage Snippets…";
 
 /* Menu — Bottom */
-"Search…" = "Search History…";
 "Settings…" = "Settings…";
 "Quit" = "Quit";
 "Hotkey is taken by another application" = "Hotkey is taken by another application";
